@@ -1,0 +1,624 @@
+{
+  "schema_version": "2.1.0",
+  "last_updated": "2026-12-05",
+  "supported_conditions": [
+    {
+      "id": "autism",
+      "label": "Autism",
+      "enabled": true,
+      "description": "Tailored for autistic sensory comfort and calm pacing."
+    },
+    {
+      "id": "adhd",
+      "label": "ADHD",
+      "enabled": false,
+      "description": "Coming soon."
+    },
+    {
+      "id": "spd",
+      "label": "Sensory Processing",
+      "enabled": false,
+      "description": "Coming soon."
+    }
+  ],
+  "support_levels": [
+    {
+      "id": "mild",
+      "label": "Gentle support",
+      "subtitle": "Mild sensory needs",
+      "description": "Occasional triggers; small adjustments help.",
+      "multiplier": 0.85
+    },
+    {
+      "id": "moderate",
+      "label": "Steady support",
+      "subtitle": "Moderate sensory needs",
+      "description": "Regular triggers need planning and short breaks.",
+      "multiplier": 1.2
+    },
+    {
+      "id": "high",
+      "label": "High sensory support",
+      "subtitle": "Intensive sensory needs",
+      "description": "Needs calm pacing, clear cues, and fast quiet exits.",
+      "multiplier": 1.8
+    }
+  ],
+  "sensitivity_scale": [
+    { "value": 1, "label": "1 · Fine", "short": "1 · Fine", "description": "Usually no issue" },
+    { "value": 2, "label": "2 · Care", "short": "2 · Care", "description": "Manageable with care" },
+    { "value": 3, "label": "3 · High", "short": "3 · High", "description": "Likely too much" }
+  ],
+  "senses": [
+    { "id": "sudden_noise", "label": "Sudden loud noises", "short_label": "Sudden noise", "description": "Misting hiss, roars, hand dryers" },
+    { "id": "background_noise", "label": "Background noise & echo", "short_label": "Echo / buzz", "description": "Waterfalls, echoey halls" },
+    { "id": "loud_music", "label": "Loud music & speakers", "short_label": "Loud music", "description": "Outdoor shows, PA announcements" },
+    { "id": "crowds", "label": "Crowds & tight spaces", "short_label": "Crowds", "description": "Queues, busy paths" },
+    { "id": "bright_flashing_lights", "label": "Bright or flashing lights", "short_label": "Flashing lights", "description": "Show lights, exhibit strobes" },
+    { "id": "dim_dark_spaces", "label": "Dark or dim spaces", "short_label": "Dim spaces", "description": "Evening paths, dim rooms" },
+    { "id": "cold_aircon", "label": "Cold air-conditioning", "short_label": "Cold AC", "description": "Chilled 23-25°C domes" },
+    { "id": "heat_humidity_mist", "label": "Heat, humidity & mist", "short_label": "Heat / mist", "description": "Warm walks, misty spray" },
+    { "id": "strong_smells", "label": "Strong smells", "short_label": "Smells", "description": "Food courts, strong florals" },
+    { "id": "touch_contact", "label": "Touch & damp mist", "short_label": "Touch / damp", "description": "Mist spray, crowded brushing" },
+    { "id": "animals_closeup", "label": "Animals up close", "short_label": "Animals", "description": "Live close-up animals" },
+    { "id": "transitions", "label": "Sudden transitions", "short_label": "Transitions", "description": "Sharp doorway or show shifts" }
+  ],
+  "demo_profiles": {
+    "ethan": {
+      "id": "ethan",
+      "mode": "caregiver",
+      "name": "Ethan",
+      "age": 9,
+      "condition": "autism",
+      "support_level": "moderate",
+      "summary": "Autism · Steady support. Sensitive to loud noises and flashing lights; loves dinosaurs.",
+      "sensitivities": {
+        "sudden_noise": 3,
+        "background_noise": 2,
+        "loud_music": 3,
+        "crowds": 3,
+        "bright_flashing_lights": 3,
+        "dim_dark_spaces": 1,
+        "cold_aircon": 1,
+        "heat_humidity_mist": 1,
+        "strong_smells": 1,
+        "touch_contact": 3,
+        "animals_closeup": 1,
+        "transitions": 3
+      },
+      "helpers": [
+        "Ear defenders",
+        "5-min quiet break",
+        "Light hoodie",
+        "5-min countdown"
+      ],
+      "loves": [
+        "Dinosaurs",
+        "Calm botanical walks"
+      ]
+    },
+    "alex_self": {
+      "id": "alex_self",
+      "mode": "self",
+      "name": "Alex",
+      "age": 24,
+      "condition": "autism",
+      "support_level": "mild",
+      "summary": "Autism · Gentle support. Avoids sudden noise and dense crowds.",
+      "sensitivities": {
+        "sudden_noise": 3,
+        "background_noise": 2,
+        "loud_music": 1,
+        "crowds": 3,
+        "bright_flashing_lights": 1,
+        "dim_dark_spaces": 1,
+        "cold_aircon": 1,
+        "heat_humidity_mist": 2,
+        "strong_smells": 2,
+        "touch_contact": 2,
+        "animals_closeup": 1,
+        "transitions": 2
+      },
+      "helpers": [
+        "Noise-cancelling earbuds",
+        "Sunglasses",
+        "Solo bench break"
+      ],
+      "loves": [
+        "Cool domes",
+        "Quiet paths"
+      ]
+    }
+  },
+  "venues": [
+    {
+      "id": "gardens_by_the_bay",
+      "name": "Gardens by the Bay",
+      "category": "Attraction",
+      "area": "Marina Bay, Singapore",
+      "address": "18 Marina Gardens Dr, Singapore 018953",
+      "hours": "Outdoor 5 AM–2 AM · Domes 9 AM–9 PM",
+      "tagline": "Morning calm flips to evening light & music shows.",
+      "featured_story": "Quiet Mornings, 2-hourly Cloud Forest misting, Jurassic World exhibit, and 7:45 PM Garden Rhapsody.",
+      "quiet_spots": [
+        {
+          "id": "gbtb_quiet_heritage",
+          "name": "Outer Heritage Gardens & Shaded Paths",
+          "exact_location": "Step-free outdoor paths just outside Flower Dome, away from Supertree speakers",
+          "hours": "5:00 AM – 2:00 AM daily",
+          "walk_estimate": "2–3 min walk from Domes",
+          "features": ["Step-free paths", "Shaded benches", "No loud speakers"],
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Amenities & Services",
+          "source_url": "https://www.gardensbythebay.com.sg/en/plan-your-visit/amenities-and-services.html",
+          "where_to_look": "Check step-free pathways and visitor amenities.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "id": "gbtb_quiet_meadow",
+          "name": "The Meadow Outer Lawns",
+          "exact_location": "Wide open lawn edge west of Supertree Grove, toward Marina Barrage",
+          "hours": "5:00 AM – 2:00 AM daily",
+          "walk_estimate": "4 min walk from Supertree Grove",
+          "features": ["Open breathing space", "Low crowd pressure", "Calm breeze"],
+          "tier": "reported",
+          "reported_summary": "Shared by 4 Singapore autism families as a calm escape from Supertree Grove crowds.",
+          "verified_date": "2026-12-05"
+        }
+      ],
+      "zones": [
+        {
+          "id": "gbtb_flower_dome",
+          "name": "Flower Dome",
+          "description": "Cool, bright indoor conservatory with wide step-free paths.",
+          "tags": ["calm_start", "botanical", "indoor"],
+          "nearest_quiet_zone_id": "gbtb_quiet_heritage",
+          "recommended_time": ["morning", "afternoon"]
+        },
+        {
+          "id": "gbtb_cloud_forest",
+          "name": "Cloud Forest (Jurassic World)",
+          "description": "Chilled misty dome (23–25°C) with 2-hourly misting and dinosaur animatronics.",
+          "tags": ["dinosaurs", "waterfall", "mist", "indoor"],
+          "nearest_quiet_zone_id": "gbtb_quiet_heritage",
+          "recommended_time": ["morning"]
+        },
+        {
+          "id": "gbtb_supertree_grove",
+          "name": "Supertree Grove",
+          "description": "Open outdoor grove; calm by day, bright amplified music show at night.",
+          "tags": ["outdoor", "light_show", "music"],
+          "nearest_quiet_zone_id": "gbtb_quiet_meadow",
+          "recommended_time": ["morning"]
+        }
+      ],
+      "facts": [
+        {
+          "fact_id": "gbtb_quiet_mornings_audio",
+          "zone_id": "gbtb_flower_dome",
+          "sense_id": "loud_music",
+          "time_windows": ["morning"],
+          "present": "no",
+          "location_intensity": 0,
+          "short_label": "Loud music or announcements",
+          "detail": "Calm morning atmosphere; Quiet Morning sessions reduce or turn off background music.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Quiet Morning in Flower Dome",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/quiet-morning-in-flower-dome.html",
+          "where_to_look": "Direct page for Quiet Morning sensory sessions in Flower Dome.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_afternoon_music_low",
+          "zone_id": "gbtb_supertree_grove",
+          "sense_id": "loud_music",
+          "time_windows": ["afternoon"],
+          "present": "no",
+          "location_intensity": 0,
+          "short_label": "Loud outdoor music shows",
+          "detail": "No Garden Rhapsody music show in the afternoon (starts at 7:45 PM).",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Garden Rhapsody Schedule",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/garden-rhapsody.html#:~:text=7.45pm",
+          "where_to_look": "Highlights the daily 7.45pm & 8.45pm show times.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_rhapsody_evening_music",
+          "zone_id": "gbtb_supertree_grove",
+          "sense_id": "loud_music",
+          "time_windows": ["evening"],
+          "present": "yes",
+          "location_intensity": 3,
+          "short_label": "Loud music (Garden Rhapsody)",
+          "detail": "Amplified outdoor music show nightly at 7:45 PM & 8:45 PM (15 mins each).",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Garden Rhapsody Schedule",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/garden-rhapsody.html#:~:text=7.45pm",
+          "where_to_look": "Jumps directly to the 7.45pm & 8.45pm daily schedule.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_jurassic_lights_optional",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "bright_flashing_lights",
+          "time_windows": ["morning", "afternoon"],
+          "present": "yes",
+          "location_intensity": 2,
+          "optional_zone": true,
+          "short_label": "Flashing lights (Jurassic World)",
+          "detail": "Dynamic dinosaur scenes inside Cloud Forest use flashing lights; Flower Dome has daylight only.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Cloud Forest Jurassic World",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/cloud-forest-featuring-jurassic-world-the-experience.html",
+          "where_to_look": "Official Jurassic World: The Experience page for Cloud Forest.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_rhapsody_evening_lights",
+          "zone_id": "gbtb_supertree_grove",
+          "sense_id": "bright_flashing_lights",
+          "time_windows": ["evening"],
+          "present": "yes",
+          "location_intensity": 3,
+          "short_label": "Flashing & bright show lights",
+          "detail": "Pulsing Supertree lights at 7:45 PM & 8:45 PM plus Jurassic World effects.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Garden Rhapsody Schedule",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/garden-rhapsody.html#:~:text=7.45pm",
+          "where_to_look": "Jumps directly to nightly show timing & light show info.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_cloud_forest_misting_noise",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "sudden_noise",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "yes",
+          "location_intensity": 3,
+          "optional_zone": true,
+          "short_label": "Misting hiss & dinosaur roars",
+          "detail": "Cloud Forest mists every 2 hours (10 AM, 12 PM, 2 PM, 4 PM, 6 PM, 8 PM) with hissing; Jurassic World adds loud roars.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Cloud Forest Misting Hours",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/attractions/cloud-forest.html#:~:text=Misting%20Hours",
+          "where_to_look": "Jumps straight to the Misting Hours section on Cloud Forest.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_waterfall_background_noise",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "background_noise",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "yes",
+          "location_intensity": 2,
+          "optional_zone": true,
+          "short_label": "Steady indoor waterfall sound",
+          "detail": "Continuous rushing waterfall right inside Cloud Forest entrance; Flower Dome is much quieter.",
+          "tier": "reported",
+          "reported_summary": "Reported by 6 parent visits — loudest right after Cloud Forest doors; ear defenders help.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_morning_crowds_low",
+          "zone_id": "gbtb_flower_dome",
+          "sense_id": "crowds",
+          "time_windows": ["morning"],
+          "present": "no",
+          "location_intensity": 0,
+          "short_label": "Heavy crowds",
+          "detail": "9–11 AM opening hours are noticeably quieter.",
+          "tier": "ai_estimate",
+          "reason": "Early 9 AM opening is usually quiet before tour groups arrive.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_afternoon_crowds_mod",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "crowds",
+          "time_windows": ["afternoon"],
+          "present": "yes",
+          "location_intensity": 2,
+          "short_label": "Busy indoor walkways",
+          "detail": "Mid-afternoon sees steady crowds on narrow skybridges.",
+          "tier": "ai_estimate",
+          "reason": "Visitors head into cool domes during hot afternoons.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_evening_crowds_high",
+          "zone_id": "gbtb_supertree_grove",
+          "sense_id": "crowds",
+          "time_windows": ["evening"],
+          "present": "yes",
+          "location_intensity": 3,
+          "short_label": "Dense evening show crowds",
+          "detail": "Heavy crowds gather around Supertree Grove from 7:15 PM.",
+          "tier": "ai_estimate",
+          "reason": "Free 7:45 PM light show draws big evening crowds.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_dome_cold_ac",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "cold_aircon",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "yes",
+          "location_intensity": 2,
+          "short_label": "Cool indoor domes (23–25°C)",
+          "detail": "Chilled domes feel cool after outdoor heat; pack a light layer.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Cloud Forest",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/attractions/cloud-forest.html",
+          "where_to_look": "Check indoor conservatory environment info.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_mist_damp_touch",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "touch_contact",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "yes",
+          "location_intensity": 2,
+          "optional_zone": true,
+          "short_label": "Damp mist spray (every 2 hrs)",
+          "detail": "Walkways get lightly damp during 15-min misting cycles; step aside or time between even hours.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Cloud Forest Misting Hours",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/attractions/cloud-forest.html#:~:text=Misting%20Hours",
+          "where_to_look": "Jumps straight to Misting Hours.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_humidity_outdoor",
+          "zone_id": "gbtb_supertree_grove",
+          "sense_id": "heat_humidity_mist",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "yes",
+          "location_intensity": 2,
+          "short_label": "Humid paths & outdoor warmth",
+          "detail": "High humidity inside Cloud Forest and warm outdoor walkways.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Cloud Forest",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/attractions/cloud-forest.html",
+          "where_to_look": "Cloud Forest tropical highland habitat overview.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_day_no_dark",
+          "zone_id": "gbtb_flower_dome",
+          "sense_id": "dim_dark_spaces",
+          "time_windows": ["morning", "afternoon"],
+          "present": "no",
+          "location_intensity": 0,
+          "short_label": "Dark enclosed spaces",
+          "detail": "Glass domes stay naturally bright all morning and afternoon.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Flower Dome",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/attractions/flower-dome.html",
+          "where_to_look": "Daylight glass conservatory overview.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_evening_dim_transition",
+          "zone_id": "gbtb_supertree_grove",
+          "sense_id": "dim_dark_spaces",
+          "time_windows": ["evening"],
+          "present": "yes",
+          "location_intensity": 2,
+          "short_label": "Dark lit paths after sunset",
+          "detail": "Paths turn dark with high-contrast accent lights after 7 PM.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Garden Rhapsody",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/garden-rhapsody.html#:~:text=7.45pm",
+          "where_to_look": "Evening show lighting section.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_smells_unknown",
+          "zone_id": "gbtb_flower_dome",
+          "sense_id": "strong_smells",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "unknown",
+          "location_intensity": null,
+          "short_label": "Strong floral smells",
+          "detail": "Seasonal Flower Dome displays change often; scent level not confirmed.",
+          "next_step": "Check current floral display at the entrance desk.",
+          "tier": "unknown",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_no_live_animals",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "animals_closeup",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "no",
+          "location_intensity": 0,
+          "short_label": "Live close-up animals",
+          "detail": "Plants and dinosaur models only — no live animal enclosures.",
+          "tier": "verified",
+          "source_title": "Gardens by the Bay — Cloud Forest Jurassic World",
+          "source_url": "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/cloud-forest-featuring-jurassic-world-the-experience.html",
+          "where_to_look": "Animatronic dinosaur exhibition details.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "gbtb_transitions_sharp",
+          "zone_id": "gbtb_cloud_forest",
+          "sense_id": "transitions",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "yes",
+          "location_intensity": 2,
+          "optional_zone": true,
+          "short_label": "Sharp doorway shift (heat → cold + waterfall)",
+          "detail": "Warm outdoors switches suddenly to 23°C chilled air and rushing waterfall at Cloud Forest doors.",
+          "tier": "reported",
+          "reported_summary": "Reported by 5 caregivers — pause 30 seconds outside doors to put on hoodie & ear defenders.",
+          "verified_date": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "northpoint_city",
+      "name": "Northpoint City",
+      "category": "Heartland Mall",
+      "area": "Yishun, Singapore",
+      "address": "930 Yishun Ave 2, Singapore 769098",
+      "hours": "Mall 10 AM–10 PM · Library 11 AM–9 PM (closed PH)",
+      "tagline": "Honest 'Not confirmed' gaps + verified Yishun Public Library quiet spot.",
+      "featured_story": "Shows 'No source, no claim': unverified mall variables stay grey, while Yishun Public Library (L4 North Wing) is verified.",
+      "quiet_spots": [
+        {
+          "id": "np_quiet_library",
+          "name": "Yishun Public Library (NLB)",
+          "exact_location": "North Wing, Level 4 (#04-01), Northpoint City",
+          "hours": "11 AM–9 PM daily (9–11 AM self-service; closed Public Holidays)",
+          "walk_estimate": "2 min via North Wing lift",
+          "features": ["Quiet public library", "Cool indoor seating", "Calm rules"],
+          "tier": "verified",
+          "source_title": "NLB — Yishun Public Library",
+          "source_url": "https://www.nlb.gov.sg/main/visit-us/public-libraries-singapore/yishun-public-library",
+          "where_to_look": "Official NLB branch page showing Level 4 North Wing address & hours.",
+          "verified_date": "2026-12-05"
+        }
+      ],
+      "zones": [
+        {
+          "id": "np_main_mall",
+          "name": "North & South Wing Levels",
+          "description": "Large heartland mall linked to Yishun MRT & Bus Interchange.",
+          "tags": ["mall", "indoor", "transit"],
+          "nearest_quiet_zone_id": "np_quiet_library",
+          "recommended_time": ["morning"]
+        },
+        {
+          "id": "np_library_zone",
+          "name": "Yishun Public Library (Level 4)",
+          "description": "Verified calm NLB library inside Northpoint City North Wing.",
+          "tags": ["quiet_spot", "library", "indoor"],
+          "nearest_quiet_zone_id": "np_quiet_library",
+          "recommended_time": ["morning", "afternoon", "evening"]
+        }
+      ],
+      "facts": [
+        {
+          "fact_id": "np_crowds_morning",
+          "zone_id": "np_main_mall",
+          "sense_id": "crowds",
+          "time_windows": ["morning"],
+          "present": "no",
+          "location_intensity": 0,
+          "short_label": "Heavy mall crowds",
+          "detail": "10–11 AM opening hour is calmer before lunch traffic.",
+          "tier": "ai_estimate",
+          "reason": "First opening hour is usually light.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_crowds_afternoon",
+          "zone_id": "np_main_mall",
+          "sense_id": "crowds",
+          "time_windows": ["afternoon"],
+          "present": "yes",
+          "location_intensity": 2,
+          "short_label": "Busy afternoon mall",
+          "detail": "Steady midday retail and MRT foot traffic.",
+          "tier": "ai_estimate",
+          "reason": "Linked to Yishun MRT — steady afternoon crowd.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_crowds_evening",
+          "zone_id": "np_main_mall",
+          "sense_id": "crowds",
+          "time_windows": ["evening"],
+          "present": "yes",
+          "location_intensity": 3,
+          "short_label": "Peak evening crowds",
+          "detail": "Heavy commuter and dinner crowds near Yishun MRT.",
+          "tier": "ai_estimate",
+          "reason": "MRT interchange rush + dinner peak.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_ac_estimate",
+          "zone_id": "np_main_mall",
+          "sense_id": "cold_aircon",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "yes",
+          "location_intensity": 1,
+          "short_label": "Air-conditioned mall",
+          "detail": "Enclosed air-conditioned corridors across both wings.",
+          "tier": "ai_estimate",
+          "reason": "Standard indoor air-conditioned mall.",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_sudden_noise_unknown",
+          "zone_id": "np_main_mall",
+          "sense_id": "sudden_noise",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "unknown",
+          "location_intensity": null,
+          "short_label": "Sudden noise (dryers / events)",
+          "detail": "No sensory audit for restroom hand dryers or atrium events.",
+          "next_step": "Ask Customer Service about today's atrium events.",
+          "tier": "unknown",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_music_unknown",
+          "zone_id": "np_main_mall",
+          "sense_id": "loud_music",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "unknown",
+          "location_intensity": null,
+          "short_label": "Atrium music & speakers",
+          "detail": "Promo roadshow music levels vary daily and are not published.",
+          "next_step": "Bring ear defenders and check atrium level on arrival.",
+          "tier": "unknown",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_lights_unknown",
+          "zone_id": "np_main_mall",
+          "sense_id": "bright_flashing_lights",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "unknown",
+          "location_intensity": null,
+          "short_label": "Bright LED signs & glare",
+          "detail": "Screen brightness has not been sensory-audited.",
+          "next_step": "Pack sunglasses if light-sensitive.",
+          "tier": "unknown",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_smells_unknown",
+          "zone_id": "np_main_mall",
+          "sense_id": "strong_smells",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "unknown",
+          "location_intensity": null,
+          "short_label": "Food court smells",
+          "detail": "Multiple F&B floors; scent intensity not measured.",
+          "next_step": "Use upper walkways toward Level 4 North Wing.",
+          "tier": "unknown",
+          "verified_date": "2026-12-05"
+        },
+        {
+          "fact_id": "np_background_unknown",
+          "zone_id": "np_main_mall",
+          "sense_id": "background_noise",
+          "time_windows": ["morning", "afternoon", "evening"],
+          "present": "unknown",
+          "location_intensity": null,
+          "short_label": "Atrium echo & noise level",
+          "detail": "No decibel reading recorded yet.",
+          "next_step": "Log noise comfort after visiting.",
+          "tier": "unknown",
+          "verified_date": "2026-12-05"
+        }
+      ]
+    }
+  ]
+}
