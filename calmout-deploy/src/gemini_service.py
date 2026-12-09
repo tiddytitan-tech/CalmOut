@@ -26,6 +26,7 @@ from src.scoring import (
     normalize_conditions,
     validate_preferences,
 )
+from src.planning import SUPPORT_PLAN_RULES, apply_support_plan, zone_colours
 from src.verification import verify_roadmap, verify_scout_result
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
@@ -262,6 +263,7 @@ def generate_route_guide(
             for item in scored.get("items", [])
         ],
         "detected_conflicts": scored.get("conflicts", []),
+        "zone_colours": zone_colours(scored, venue),
     }
 
     # Surface survey continuity memory visibly in the plan
@@ -280,6 +282,7 @@ def generate_route_guide(
                 "conditions": prefs["conditions_label"],
                 "support_level": prefs["support_level"],
                 "support_label": prefs["support_label"],
+                "support_plan_rule": SUPPORT_PLAN_RULES.get(prefs["support_level"], ""),
                 "sensitivities_1_to_5": prefs["sensitivities"],
                 "helpers": prefs["helpers"],
                 "loves": prefs["loves"],
@@ -314,12 +317,15 @@ def generate_route_guide(
         engine_mode = "local_preview"
 
     verified = verify_roadmap(raw_roadmap, venue)
+    # Support level shapes the plan (optional zones, breaks, skips) in code,
+    # after the Verification Gate, so the rules hold for any generator.
+    shaped_roadmap = apply_support_plan(verified["roadmap"], venue, scored, prefs)
     return {
         "engine_mode": engine_mode,
         "model_used": model_used,
         "search_grounding": False,
         "memory_applied": memory_tags,
-        "roadmap": verified["roadmap"],
+        "roadmap": shaped_roadmap,
         "audit": verified["audit"],
     }
 
