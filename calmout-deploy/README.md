@@ -9,12 +9,12 @@
 ## Key Features & User Journey
 
 1. **Role Selection (`Parent / Guardian` or `For me`):** Adapts tone, cues, and emergency support for caregivers vs. independent autistic users.
-2. **Profile & Preferences (`Autism` + Support Level + `1–3` Scale):**
-   - Strictly scoped to **Autism** for this demo (`validate_preferences()` enforces `condition == "autism"`).
-   - 3 nicely phrased support levels: **Gentle support** *(Mild)*, **Steady support** *(Moderate)*, **High sensory support** *(Intensive)*.
-   - 12 sensory variables grouped into **4 expandable categories** (*Sound*, *Lights & Crowds*, *Comfort & Smells*, *Touch & Change*) rated on a `1–3` scale, persisted in `localStorage`.
+2. **Profile & Preferences (`Autism` and/or `ADHD` + Support Level + `1–5` Scale):**
+   - Choose **one or more conditions** (Autism, ADHD; Sensory Processing coming soon). Each condition's preset fills in a **draft** the user checks and confirms.
+   - 3 nicely phrased support levels: **Gentle support** *(Mild)*, **Steady support** *(Moderate)*, **High sensory support** *(Intensive)*. They shape the Free & Easy plan, not the colours.
+   - 12 sensory variables grouped into **4 expandable categories** (*Sound*, *Lights & Crowds*, *Comfort & Smells*, *Touch & Change*) rated on a `1–5` scale, persisted in `localStorage`. What someone loves or seeks is a separate question.
 3. **Interactive Singapore Map (`Gardens by the Bay` & `Northpoint City`):**
-   - **Gardens by the Bay:** Watch **Morning 🟢** flip to **Evening 🔴** in `0ms` pure deterministic code (`user_sensitivity × location_intensity × support_multiplier`). Tap any item to view pinpointed live official sources (`✓ Verified`), caregiver notes (`👥 Caregiver report`), or succinct `✨ AI estimate` reasons.
+   - **Gardens by the Bay:** Watch **Morning 🟢** flip to **Evening 🔴** in `0ms` pure deterministic code (a fixed colour grid, see [How CalmOut decides colours](#how-calmout-decides-colours)). Tap any item to view pinpointed live official sources (`✓ Verified`), caregiver notes (`👥 Caregiver report`), or succinct `✨ AI estimate` reasons.
    - **Northpoint City:** Demonstrates honest gap handling (**⚪ Not confirmed**, never guessed) paired with a verified quiet spot (**Yishun Public Library, Level 4 North Wing**).
 4. **Multimodal Community Reviews on `⚪ Not confirmed` Items (`Gemini 4 Neon` Vision + Text):**
    - Tap any unconfirmed item to share a quick note and optional **photo**.
@@ -41,10 +41,11 @@ calmout/
 ├── prompts/
 │   ├── route_guide.md         # Closed-world Free & Easy planner (Search OFF)
 │   ├── review_summary.md      # Multimodal photo + text sensory summarizer
-│   ├── onboarding.md          # Plain-English 1-3 preference draft helper
+│   ├── onboarding.md          # Plain-English 1-5 preference draft helper (drafts capped at 4)
 │   └── scout.md               # Open-world Search-Grounded scout
 ├── src/
-│   ├── scoring.py             # 0ms deterministic 1-3 comparison + quiet-spot lookup
+│   ├── scoring.py             # Colour grid, 1-5 scale, condition presets, quiet-spot lookup
+│   ├── planning.py            # Support level shapes the Free & Easy plan
 │   ├── verification.py        # Verification Gate + Facility Firewall
 │   ├── gemini_service.py      # Gemini 4 Neon SDK integration
 │   ├── app.py                 # FastAPI backend + static mobile-first UI
@@ -60,12 +61,61 @@ calmout/
 python -m unittest discover -s tests -v
 ```
 
-**12/12 automated tests** verify:
-- 2-venue demo scope (`gardens_by_the_bay` and `northpoint_city`) and `autism`-only validation.
-- Deterministic `1–3` sensitivity × `0–3` location intensity × `mild`/`moderate`/`high` support comparisons.
+**55 automated tests** verify:
+- 2-venue demo scope (`gardens_by_the_bay` and `northpoint_city`) and that only enabled conditions (`autism`, `adhd`) are accepted.
+- Every one of the 20 colour-grid cells, unknown always grey, and support level never changing colours.
+- The 1–5 scale labels, old-profile conversion, and the preset rules (cap at 4, highest per sense, user choice wins).
+- Support level shaping the Free & Easy plan (tips, optional areas, breaks, left-out areas).
 - Morning 🟢 → Evening 🔴 flip repeatability at Gardens by the Bay.
 - Verification Gate blocking hallucinated `fact_id`s and invented quiet rooms.
 - Community reviews upgrading `unknown` gaps without ever overwriting `verified` facts, and survey continuity memory passing into Free & Easy plans.
+
+---
+
+## How CalmOut decides colours
+
+Every sensory item is coloured by **looking up one cell in a fixed grid**. No formula and no AI decide it. The row is how much the item bothers the person (1–5); the column is how strong it is at the place right now (0–3).
+
+| Bothers them ↓ · Place level → | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| **1** 😄 Doesn't bother them | 🟢 | 🟢 | 🟢 | 🟢 |
+| **2** 🙂 Slightly | 🟢 | 🟢 | 🟢 | 🟠 |
+| **3** 😐 Sometimes too much | 🟢 | 🟢 | 🟠 | 🔴 |
+| **4** 😟 Often too much | 🟢 | 🟠 | 🔴 | 🔴 |
+| **5** 😣 Always too much | 🟢 | 🟠 | 🔴 | 🔴 |
+
+- 🟢 **Not a problem** · 🟠 **Manageable with support** · 🔴 **Potential issue** · ⚪ **Not confirmed**
+- If the place level is **not confirmed**, the item is always ⚪ grey. CalmOut never guesses it.
+- Tap any item in the app and open **"How this colour was decided"** to see this grid with its cell highlighted.
+- The whole venue shows as **"Likely too much"** when 3 or more non-optional items are red. Amber never counts towards this.
+
+### The 1–5 scale
+
+| | Label | |
+|---|---|---|
+| 1 | Doesn't bother them | 😄 |
+| 2 | Slightly | 🙂 |
+| 3 | Sometimes too much | 😐 |
+| 4 | Often too much | 😟 |
+| 5 | Always too much | 😣 |
+
+When someone uses the app for themselves, "them" reads as "me". What a person **loves or seeks** is a separate question, not part of this scale.
+
+**Condition presets.** Choosing a condition fills in starting values between 2 and 4 (never 5) as a **draft** the user checks and confirms. With several conditions, each item takes the highest preset value. Only the user can choose 5, and the user's own answers always win over presets. The Autism and ADHD presets in this demo are assumptions from general public information, not clinical advice. AI auto-fill drafts are also capped at 4.
+
+**Old profiles.** Profiles saved on the earlier 1–3 scale are converted once, on the user's device: 1 → 1, 2 → 3, 3 → 5. The app then asks the user to check their answers.
+
+### How support level affects the plan
+
+Support level **never changes colours**. It changes the Free & Easy plan. Each area takes the colour of its worst item.
+
+| Support level | Amber areas | Red areas |
+|---|---|---|
+| **Gentle** | Included, with a tip naming what to expect and a matching helper | Optional, with the nearest quiet spot |
+| **Steady** | Marked optional, with a quiet break added after | Optional, with a quiet break added after |
+| **High** | Left out where possible ("Left out for comfort today") | Left out where possible |
+
+At **High** support, every step shows the nearest quiet spot. If every area would be left out, they all stay in, marked optional. Break steps only point to quiet spots recorded in `data/venues.json`.
 
 ---
 

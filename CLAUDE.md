@@ -15,7 +15,8 @@ The app lives in `calmout-deploy/`. Run commands from there.
 | Path | What it is |
 |---|---|
 | `data/venues.json` | Single source of truth: senses, support levels, venues, zones, quiet spots, facts |
-| `src/scoring.py` | Deterministic 1–3 scoring, community-report merge, "Too much" quiet-spot lookup |
+| `src/scoring.py` | Colour grid (1–5 × 0–3), 1–5 scale + old-profile conversion, condition presets, community-report merge, "Too much" quiet-spot lookup |
+| `src/planning.py` | Support level shapes the Free & Easy plan (runs after the Verification Gate) |
 | `src/verification.py` | Verification Gate: strips invented IDs/quiet rooms from AI output; scout tier classifier |
 | `src/gemini_service.py` | All AI calls (Gemini), plus offline fallbacks when no API key is set |
 | `src/app.py` | FastAPI routes; serves the frontend |
@@ -52,9 +53,10 @@ Hard rules, enforced in code. Keep them that way:
   without a source. Quiet spots are only `verified` or `reported`.
 - **Community reports may upgrade `unknown` → `reported` only.** They attach as a note to
   anything else and **never overwrite `verified`** (`score_venue` in `src/scoring.py`).
-- **Colour and risk are computed in code, never by AI.** risk = `user_sensitivity (1–3) ×
-  location_intensity (0–3) × support multiplier` (mild 0.85, moderate 1.2, high 1.8). Red if ≥ 3.5.
-  Unknown is always grey and never scored.
+- **Colours come from one lookup grid in code, never from AI.** `COLOUR_GRID` in `src/scoring.py`
+  maps sensitivity (1–5) × location intensity (0–3) to green / amber / red. Unknown is always grey.
+  Support level never changes colours. `tests/test_colour_grid.py` pins every cell, and the README
+  section "How CalmOut decides colours" must match. Change all three together, and only when asked.
 - **AI output must cite real IDs.** Route plans cite `fact_id`s and `escape_quiet_spot_id`s from
   `venues.json`. `verify_roadmap` strips anything else. Don't weaken the Verification Gate to make AI
   output pass. Fix the prompt instead.
@@ -64,7 +66,11 @@ Hard rules, enforced in code. Keep them that way:
 
 ## Product rules
 
-- **Scope for now:** Autism only (`condition` is always `"autism"`; ADHD/SPD are "coming soon").
+- **Scope for now:** conditions `autism` and `adhd`, one or more per person (`conditions` list;
+  Sensory Processing is "coming soon"). Condition presets are a draft (values 2–4, highest per
+  sense) the user confirms. Only the user can set 5, and their own choices (`user_overrides`)
+  always win. Sensitivity is 1–5. Profiles without `scale_version: 2` are old 1–3 profiles and
+  are converted once (1→1, 2→3, 3→5).
   Two venues: `gardens_by_the_bay` and `northpoint_city`. A test asserts the two-venue scope, so
   adding a venue means updating that test deliberately (use the `add-venue` skill).
 - **Two roles at login:** `caregiver` ("I'm the parent/guardian") and `self` ("I'm the user").
@@ -74,7 +80,9 @@ Hard rules, enforced in code. Keep them that way:
   `bright_flashing_lights`, `dim_dark_spaces`, `cold_aircon`, `heat_humidity_mist`,
   `strong_smells`, `touch_contact`, `animals_closeup`, `transitions`.
 - **Support levels:** `mild` = Gentle support, `moderate` = Steady support, `high` = High sensory
-  support.
+  support. They shape the plan, not colours: Gentle keeps amber areas with a tip; Steady makes them
+  optional with a break after; High leaves amber and red areas out where possible and shows the
+  quiet spot on every step. Red areas are always optional.
 - **Free & Easy** builds a step-by-step visit plan. It runs closed-world, with **search OFF** and
   only `venues.json` data.
 - **"Too much" button:** zero questions, instant, pure code. It shows the nearest recorded quiet

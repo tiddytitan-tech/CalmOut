@@ -51,6 +51,35 @@ def zone_colours(scored: dict[str, Any], venue: dict[str, Any]) -> dict[str, str
     return colours
 
 
+# Which of the person's own helpers suit each sense (matched by keyword; never invented)
+SENSE_HELPER_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "sudden_noise": ("ear", "defender", "earbud", "headphone"),
+    "background_noise": ("ear", "defender", "earbud", "headphone"),
+    "loud_music": ("ear", "defender", "earbud", "headphone"),
+    "bright_flashing_lights": ("sunglass", "cap", "hat"),
+    "heat_humidity_mist": ("sunglass", "cap", "hat", "water", "fan"),
+    "cold_aircon": ("hoodie", "jacket", "layer"),
+    "touch_contact": ("hoodie", "jacket", "layer"),
+    "crowds": ("break", "quiet", "fidget"),
+    "transitions": ("countdown", "timer"),
+}
+
+
+def _amber_tip(zone_id: str, scored: dict[str, Any], prefs: dict[str, Any]) -> str:
+    """'Manageable with support' tip naming what is amber here, plus a matching helper."""
+    amber_items = [
+        i for i in scored.get("items", [])
+        if i.get("zone_id") == zone_id and i["impact"]["color"] == "amber"
+    ]
+    if not amber_items:
+        return "Manageable with support."
+    first = amber_items[0]
+    label = first.get("short_label") or first.get("sense_id", "")
+    helper = _helper(prefs, SENSE_HELPER_KEYWORDS.get(first.get("sense_id", ""), ()), "")
+    tip = f"Manageable with support: {label.lower()}."
+    return f"{tip} {helper} ready." if helper else tip
+
+
 def _helper(prefs: dict[str, Any], keywords: tuple[str, ...], fallback: str) -> str:
     for helper in prefs.get("helpers") or []:
         if any(k in helper.lower() for k in keywords):
@@ -107,9 +136,6 @@ def apply_support_plan(
     """Reshape verified plan steps according to the person's support level."""
     level = prefs.get("support_level", "moderate")
     colours = zone_colours(scored, venue)
-    main_helper = _helper(prefs, ("ear", "defender", "earbud", "headphone"), "")
-    main_helper = main_helper or ((prefs.get("helpers") or ["your helper"])[0])
-
     zone_steps = [dict(s) for s in roadmap.get("steps", []) if s.get("step_type") != "break"]
     for step in zone_steps:
         colour = colours.get(step.get("zone_id"), "grey")
@@ -147,11 +173,12 @@ def apply_support_plan(
             step["optional"] = True
             step["support_tip"] = "Optional. Skip it if today feels like too much."
         elif colour == "amber":
+            tip = _amber_tip(step.get("zone_id"), scored, prefs)
             if level == "mild":
-                step["support_tip"] = f"Manageable with support: {main_helper} ready first."
+                step["support_tip"] = tip
             elif level == "moderate":
                 step["optional"] = True
-                step["support_tip"] = f"Optional. {main_helper} ready, break after."
+                step["support_tip"] = f"Optional, with a break after. {tip}"
         steps.append(step)
 
         if level == "moderate" and colour in ("amber", "red"):
@@ -163,6 +190,14 @@ def apply_support_plan(
 
     shaped = dict(roadmap)
     shaped["steps"] = steps
+    # Don't give advice for an area the plan has just left out
+    conflict = shaped.get("conflict_resolution") or ""
+    for z in skipped:
+        if z.get("zone_name") and z["zone_name"] in conflict:
+            shaped["conflict_resolution"] = (
+                f"{z['zone_name']} is left out today for comfort. Try it another time."
+            )
+            break
     shaped["support_plan"] = {
         "support_level": level,
         "rule": SUPPORT_PLAN_RULES.get(level, ""),

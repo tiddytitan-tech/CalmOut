@@ -76,6 +76,11 @@ class TestSupportShapesPlan(unittest.TestCase):
             self.assertTrue(step["show_quiet_spot"])
             self.assertIsNotNone(step["escape_quiet_spot"])
 
+    def test_high_does_not_give_tips_for_a_left_out_favourite(self) -> None:
+        plan = self._plan(self.maya, "high")  # loves dinosaurs; Cloud Forest is red
+        self.assertIsNone(self._zone_step(plan, "gbtb_cloud_forest"))
+        self.assertIn("left out today", plan["conflict_resolution"])
+
     def test_high_keeps_everything_optional_when_every_zone_is_hard(self) -> None:
         venue = copy.deepcopy(self.gbtb)
         prefs = validate_preferences({**self.maya, "support_level": "high"})

@@ -67,6 +67,9 @@
           <button id="quickEthanDemoBtn" class="demo-shortcut-btn" type="button">
             ✨ Quick Demo: Ethan at Gardens by the Bay →
           </button>
+          <button id="quickMayaDemoBtn" class="demo-shortcut-btn" type="button">
+            ✨ Quick Demo: Maya (Autism + ADHD) →
+          </button>
         </section>
 
         <!-- ========================================================== -->
@@ -136,9 +139,10 @@
           <div class="soft-panel">
             <div class="row-between">
               <span class="field-label">Accounting for</span>
-              <span class="tiny-pill">Demo: Autism</span>
+              <span class="tiny-pill">Choose one or more</span>
             </div>
             <div id="conditionPills" class="pill-wrap"></div>
+            <div id="presetDraftBar" class="draft-bar hidden"></div>
           </div>
 
           <div class="soft-panel">
@@ -147,11 +151,28 @@
             <p id="supportLevelHint" class="soft-hint"></p>
           </div>
 
-          <div class="group-section-head">
-            <span class="field-label" style="margin:0">What feels too much? (1–3)</span>
-            <span class="scale-key">1 Fine · 2 Care · 3 High</span>
+          <div id="scaleNoticeBar" class="draft-bar hidden">
+            <span>We've updated how you rate things (now 1–5). Please check your answers.</span>
+            <button id="dismissScaleNoticeBtn" class="text-btn" type="button">OK</button>
           </div>
+
+          <div class="group-section-head">
+            <span class="field-label" style="margin:0">How much does each one bother <span id="scaleWho">them</span>? (1–5)</span>
+          </div>
+          <div id="scaleLegend" class="scale-legend"></div>
           <div id="prefsGroupList" class="accordion-stack"></div>
+
+          <div class="soft-panel">
+            <label for="prefsLovesInput" class="field-label" id="prefsLovesLabel">What do they love or seek?</label>
+            <input
+              id="prefsLovesInput"
+              class="text-input"
+              type="text"
+              maxlength="120"
+              placeholder="e.g. Dinosaurs, spinning, water play (separate with commas)"
+            />
+            <p class="soft-hint" style="margin:4px 0 0">Separate from the 1–5 scale. Used to suggest things they'll enjoy.</p>
+          </div>
 
           <details class="quiet-disclosure">
             <summary>✨ Or type a sentence to auto-fill</summary>
@@ -271,6 +292,13 @@
             </div>
           </div>
 
+          <div class="colour-key" aria-label="Colour key">
+            <span><span class="dot dot-green"></span> Not a problem</span>
+            <span><span class="dot dot-amber"></span> Manageable with support</span>
+            <span><span class="dot dot-red"></span> Potential issue</span>
+            <span><span class="dot dot-grey"></span> Not confirmed</span>
+          </div>
+
           <div id="conflictBox" class="warm-callout hidden"></div>
 
           <div class="group-section-head">
@@ -301,6 +329,7 @@
 
           <div id="geminiBadgeBar" class="gemini-pill hidden"></div>
           <div id="memoryAppliedBar" class="memory-pill hidden"></div>
+          <div id="supportPlanBar" class="support-plan-bar hidden"></div>
 
           <div id="roadmapLoading" class="loading-panel hidden">
             <div class="spinner" aria-hidden="true"></div>
@@ -374,9 +403,11 @@
               <select id="checkinSenseSelect" class="select-input" aria-label="Sense to update"></select>
               <div class="scale-btn-row" id="checkinScaleBtns">
                 <button type="button" class="scale-pill active-0" data-val="0">Keep same</button>
-                <button type="button" class="scale-pill" data-val="1">1 · Fine</button>
-                <button type="button" class="scale-pill" data-val="2">2 · Care</button>
-                <button type="button" class="scale-pill" data-val="3">3 · High</button>
+                <button type="button" class="scale-pill" data-val="1">1 · 😄</button>
+                <button type="button" class="scale-pill" data-val="2">2 · 🙂</button>
+                <button type="button" class="scale-pill" data-val="3">3 · 😐</button>
+                <button type="button" class="scale-pill" data-val="4">4 · 😟</button>
+                <button type="button" class="scale-pill" data-val="5">5 · 😣</button>
               </div>
             </div>
 

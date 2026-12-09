@@ -33,6 +33,39 @@ const MAP_PLACES = {
   },
 };
 
+// 1-5 sensitivity scale (labels come from /api/bootstrap; these are fallbacks)
+const SCALE_FALLBACK = [
+  { value: 1, emoji: "😄", label: "Doesn't bother them", label_self: "Doesn't bother me" },
+  { value: 2, emoji: "🙂", label: "Slightly", label_self: "Slightly" },
+  { value: 3, emoji: "😐", label: "Sometimes too much", label_self: "Sometimes too much" },
+  { value: 4, emoji: "😟", label: "Often too much", label_self: "Often too much" },
+  { value: 5, emoji: "😣", label: "Always too much", label_self: "Always too much" },
+];
+const SCALE_VERSION = 2;
+const LEGACY_SCALE_CONVERSION = { 1: 1, 2: 3, 3: 5 };
+
+// Must match COLOUR_GRID in src/scoring.py (rows: sensitivity 1-5, columns: intensity 0-3)
+const COLOUR_GRID = {
+  1: ["green", "green", "green", "green"],
+  2: ["green", "green", "green", "amber"],
+  3: ["green", "green", "amber", "red"],
+  4: ["green", "amber", "red", "red"],
+  5: ["green", "amber", "red", "red"],
+};
+const COLOUR_WORDS = {
+  green: "Not a problem",
+  amber: "Manageable with support",
+  red: "Potential issue",
+  grey: "Not confirmed",
+};
+
+// What each support level does to the Free & Easy plan (colours never change)
+const PLAN_RULE_TEXT = {
+  mild: "Plan: amber areas stay in, with a tip.",
+  moderate: "Plan: amber areas are optional, with extra breaks.",
+  high: "Plan: amber areas are left out where possible; quiet spot on every step.",
+};
+
 const TIER_LABELS = {
   verified: "✓ Verified",
   reported: "👥 Caregiver report",
@@ -44,6 +77,10 @@ const state = {
   view: "role", // 'role' | 'home' | 'prefs' | 'map' | 'check' | 'plan' | 'checkin'
   supportedConditions: [],
   supportLevels: [],
+  sensitivityScale: SCALE_FALLBACK,
+  presetDraft: null, // pending condition preset draft, shown until the user confirms
+  draftPrevConditions: null,
+  showScaleNotice: false,
   senses: [],
   demoProfiles: {},
   venues: [],
@@ -131,6 +168,50 @@ function loadReports() {
   }
 }
 
+/* Converts a profile saved on the old 1-3 scale (no scale_version) once: 1->1, 2->3, 3->5.
+   A profile with any value above 3 is already on the new scale. Returns true if converted. */
+function migrateProfileScale(profile) {
+  if (!profile) return false;
+  if (!Array.isArray(profile.conditions) || !profile.conditions.length) {
+    profile.conditions = [profile.condition || "autism"];
+  }
+  if (!profile.user_overrides) profile.user_overrides = {};
+  if (Number(profile.scale_version || 1) >= SCALE_VERSION) return false;
+  const vals = Object.values(profile.sensitivities || {}).map(Number);
+  if (vals.some((v) => v > 3)) {
+    profile.scale_version = SCALE_VERSION;
+    return false;
+  }
+  const converted = {};
+  Object.entries(profile.sensitivities || {}).forEach(([sid, v]) => {
+    const old = Math.max(1, Math.min(3, Math.round(Number(v) || 1)));
+    converted[sid] = LEGACY_SCALE_CONVERSION[old];
+  });
+  profile.sensitivities = converted;
+  profile.scale_version = SCALE_VERSION;
+  return true;
+}
+
+function getScaleStep(val) {
+  return state.sensitivityScale.find((s) => s.value === Number(val)) || state.sensitivityScale[0];
+}
+
+function scaleLabel(val) {
+  const step = getScaleStep(val);
+  return state.profile?.mode === "self" ? step.label_self || step.label : step.label;
+}
+
+function scaleTone(val) {
+  const v = Number(val);
+  return v >= 4 ? "red" : v === 3 ? "amber" : "green";
+}
+
+function getConditionLabels(ids) {
+  return (ids || ["autism"])
+    .map((id) => state.supportedConditions.find((c) => c.id === id)?.label || id)
+    .join(" + ");
+}
+
 function getCurrentVenue() {
   return state.venues.find((v) => v.id === state.selectedVenueId) || state.venues[0];
 }
@@ -154,9 +235,11 @@ function buildProfilePayload() {
   return {
     mode: state.profile.mode,
     name: state.profile.name,
-    condition: "autism",
+    conditions: state.profile.conditions?.length ? state.profile.conditions : ["autism"],
     support_level: state.profile.support_level || "moderate",
     sensitivities: state.profile.sensitivities || {},
+    scale_version: SCALE_VERSION,
+    user_overrides: state.profile.user_overrides || {},
     helpers: state.profile.helpers || [],
     loves: state.profile.loves || [],
     trip_memory: state.profile.trip_memory || [],
@@ -177,6 +260,7 @@ async function init() {
 
   state.supportedConditions = data.supported_conditions || [];
   state.supportLevels = data.support_levels || [];
+  if (data.sensitivity_scale?.length === 5) state.sensitivityScale = data.sensitivity_scale;
   state.senses = data.senses || [];
   state.demoProfiles = data.demo_profiles || {};
   state.venues = data.venues || [];
@@ -187,7 +271,11 @@ async function init() {
 
   const saved = loadSavedProfile();
   state.profile = saved || structuredClone(state.demoProfiles.ethan);
-  state.profile.condition = "autism";
+  if (migrateProfileScale(state.profile)) {
+    // Old 1-3 profile converted once on this device; ask the user to check it
+    state.showScaleNotice = true;
+    saveProfile();
+  }
   syncDefaultLiveZone(state.selectedVenueId);
 
   el("runtimeStatusText").textContent = state.geminiConfigured
@@ -238,7 +326,8 @@ function setView(viewName) {
 function updateHeaderPill() {
   const name = state.profile?.name || "Ethan";
   const shortLvl = getSupportMeta(state.profile?.support_level).label.split(" ")[0];
-  el("headerProfilePill").textContent = `${name} · ${shortLvl}`;
+  const conds = getConditionLabels(state.profile?.conditions);
+  el("headerProfilePill").textContent = `${name} · ${conds} · ${shortLvl}`;
 }
 
 function bindEvents() {
@@ -272,8 +361,10 @@ function bindEvents() {
     setView("prefs");
   });
 
-  el("quickEthanDemoBtn").addEventListener("click", () => {
-    state.profile = structuredClone(state.demoProfiles.ethan);
+  const startQuickDemo = (profileId) => {
+    state.profile = structuredClone(state.demoProfiles[profileId]);
+    migrateProfileScale(state.profile);
+    state.presetDraft = null;
     state.selectedVenueId = "gardens_by_the_bay";
     state.selectedPinId = "gardens_by_the_bay";
     syncDefaultLiveZone("gardens_by_the_bay");
@@ -283,7 +374,9 @@ function bindEvents() {
     clearRoadmap();
     state.openVenueGroups.clear();
     setView("check");
-  });
+  };
+  el("quickEthanDemoBtn").addEventListener("click", () => startQuickDemo("ethan"));
+  el("quickMayaDemoBtn").addEventListener("click", () => startQuickDemo("maya"));
 
   // Screen 1: Home
   el("homeExploreMapBtn").addEventListener("click", () => setView("map"));
@@ -306,12 +399,28 @@ function bindEvents() {
     el("prefsSavedBar").classList.add("hidden");
   });
 
+  el("prefsLovesInput").addEventListener("input", (e) => {
+    state.profile.loves = e.target.value
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    el("prefsSavedBar").classList.add("hidden");
+  });
+
+  el("dismissScaleNoticeBtn").addEventListener("click", () => {
+    state.showScaleNotice = false;
+    el("scaleNoticeBar").classList.add("hidden");
+  });
+
   el("resetPresetBtn").addEventListener("click", () => {
     const preset =
       state.profile.mode === "self"
         ? state.demoProfiles.alex_self
         : state.demoProfiles.ethan;
     state.profile = structuredClone(preset);
+    migrateProfileScale(state.profile);
+    state.presetDraft = null;
     saveProfile();
     renderPreferencesPage();
     updateHeaderPill();
@@ -321,6 +430,10 @@ function bindEvents() {
   el("onboardingDraftBtn").addEventListener("click", handleOnboardingDraft);
 
   el("savePrefsBtn").addEventListener("click", async () => {
+    if (state.presetDraft) {
+      alert("Please confirm or discard the preset draft first.");
+      return;
+    }
     const res = await fetch("/api/preferences/validate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -467,13 +580,13 @@ function renderHome() {
     : `Ready for ${name}'s next outing?`;
   el("homeAvatar").textContent = isSelf ? "🧭" : "🌿";
 
-  const highCount = Object.values(state.profile.sensitivities || {}).filter((v) => v === 3).length;
+  const highCount = Object.values(state.profile.sensitivities || {}).filter((v) => Number(v) >= 4).length;
   const latestTags = state.profile.trip_memory?.[0]?.tags || [];
   const memChip = latestTags.length
     ? `<span class="group-badge badge-amber">🧠 Learned: ${escapeHtml(latestTags[0])}</span>`
-    : `<span class="group-badge badge-amber">${highCount} high triggers</span>`;
+    : `<span class="group-badge badge-amber">${highCount} often/always too much</span>`;
   el("homeProfileChips").innerHTML = `
-    <span class="group-badge badge-green">Autism · ${escapeHtml(lvl.label)}</span>
+    <span class="group-badge badge-green">${escapeHtml(getConditionLabels(state.profile.conditions))} · ${escapeHtml(lvl.label)}</span>
     ${memChip}
   `;
 
@@ -506,19 +619,57 @@ function renderHome() {
 function renderPreferencesPage() {
   const isSelf = state.profile.mode === "self";
   const name = state.profile.name || (isSelf ? "Alex" : "Ethan");
+  const draft = state.presetDraft;
+  const conds = draft ? draft.conditions : state.profile.conditions || ["autism"];
+  const shownValues = draft ? draft.sensitivities : state.profile.sensitivities || {};
+  const sources = draft ? draft.source : state.profile.value_source || {};
 
   el("prefsKicker").textContent = isSelf ? "My profile" : "Parent / Guardian";
   el("prefsTitle").textContent = isSelf ? "Your sensory profile" : `${name}'s sensory profile`;
   el("prefsNameLabel").textContent = isSelf ? "Your name" : "Child / Person's name";
   el("prefsNameInput").value = name;
+  el("scaleWho").textContent = isSelf ? "you" : "them";
+  el("prefsLovesLabel").textContent = isSelf ? "What do you love or seek?" : "What do they love or seek?";
+  el("prefsLovesInput").value = (state.profile.loves || []).join(", ");
+  el("scaleNoticeBar").classList.toggle("hidden", !state.showScaleNotice);
 
+  // Conditions: choose one or more. Changing them makes a preset DRAFT to confirm.
   el("conditionPills").innerHTML = state.supportedConditions
     .map((c) =>
       c.enabled
-        ? `<button type="button" class="cond-pill active">✓ ${escapeHtml(c.label)}</button>`
+        ? `<button type="button" class="cond-pill ${conds.includes(c.id) ? "active" : ""}" data-cond="${c.id}" aria-pressed="${conds.includes(c.id)}">${conds.includes(c.id) ? "✓ " : ""}${escapeHtml(c.label)}</button>`
         : `<button type="button" class="cond-pill locked" disabled>${escapeHtml(c.label)} · Soon</button>`
     )
     .join("");
+
+  el("conditionPills")
+    .querySelectorAll(".cond-pill[data-cond]")
+    .forEach((btn) => {
+      btn.addEventListener("click", () => toggleCondition(btn.dataset.cond));
+    });
+
+  const draftBar = el("presetDraftBar");
+  if (draft) {
+    const keptCount = Object.keys(state.profile.user_overrides || {}).length;
+    draftBar.innerHTML = `
+      <div>
+        <strong>📝 Draft from ${escapeHtml(draft.conditions_label)} presets</strong>
+        <span class="group-sub">Starting values only (2–4). ${keptCount ? `${keptCount} of your own answer(s) kept.` : ""} Check below, then confirm.</span>
+      </div>
+      <div class="draft-actions">
+        <button id="confirmDraftBtn" class="btn-primary-sm" type="button">Use draft ✓</button>
+        <button id="discardDraftBtn" class="text-btn" type="button">Keep my answers</button>
+      </div>
+    `;
+    draftBar.classList.remove("hidden");
+    el("confirmDraftBtn").addEventListener("click", confirmPresetDraft);
+    el("discardDraftBtn").addEventListener("click", () => {
+      state.presetDraft = null;
+      renderPreferencesPage();
+    });
+  } else {
+    draftBar.classList.add("hidden");
+  }
 
   const currentLvl = state.profile.support_level || "moderate";
   el("supportLevelGrid").innerHTML = state.supportLevels
@@ -534,7 +685,7 @@ function renderPreferencesPage() {
     })
     .join("");
 
-  el("supportLevelHint").textContent = getSupportMeta(currentLvl).description;
+  el("supportLevelHint").textContent = `${getSupportMeta(currentLvl).description} ${PLAN_RULE_TEXT[currentLvl] || ""}`;
 
   el("supportLevelGrid")
     .querySelectorAll(".support-chip")
@@ -546,12 +697,27 @@ function renderPreferencesPage() {
       });
     });
 
+  el("scaleLegend").innerHTML = state.sensitivityScale
+    .map(
+      (st) =>
+        `<span class="legend-chip tone-${scaleTone(st.value)}"><strong>${st.value}</strong> ${st.emoji} ${escapeHtml(isSelf ? st.label_self || st.label : st.label)}</span>`
+    )
+    .join("");
+
+  const scaleButtons = (attrs, cur) =>
+    state.sensitivityScale
+      .map(
+        (st) =>
+          `<button type="button" class="mini-scale-btn ${cur === st.value ? `active-${st.value}` : ""}" ${attrs} data-val="${st.value}" title="${escapeHtml(scaleLabel(st.value))}" aria-label="${st.value}: ${escapeHtml(scaleLabel(st.value))}">${st.emoji}</button>`
+      )
+      .join("");
+
   el("prefsGroupList").innerHTML = SENSORY_GROUPS.map((grp) => {
-    const vals = grp.senses.map((id) => Number(state.profile.sensitivities?.[id] || 1));
+    const vals = grp.senses.map((id) => Number(shownValues?.[id] || 1));
     const maxVal = Math.max(...vals);
     const isOpen = state.openPrefGroups.has(grp.id);
-    const badgeCls = maxVal === 3 ? "badge-red" : maxVal === 2 ? "badge-amber" : "badge-green";
-    const badgeText = maxVal === 3 ? "3 · High" : maxVal === 2 ? "2 · Care" : "1 · Fine";
+    const badgeCls = `badge-${scaleTone(maxVal)}`;
+    const badgeText = `${maxVal} · ${getScaleStep(maxVal).emoji}`;
     const subLabels = grp.senses.map((id) => getSenseById(id).short_label).join(", ");
 
     const itemsHtml = isOpen
@@ -559,30 +725,21 @@ function renderPreferencesPage() {
         <div class="group-items">
           <div class="group-quick-row">
             <span>Set all in ${escapeHtml(grp.title)}</span>
-            <div class="mini-scale">
-              ${[1, 2, 3]
-                .map(
-                  (n) =>
-                    `<button type="button" class="mini-scale-btn group-set-all" data-group="${grp.id}" data-val="${n}">${n}</button>`
-                )
-                .join("")}
-            </div>
+            <div class="mini-scale">${scaleButtons(`data-group="${grp.id}" data-set-all="1"`, null)}</div>
           </div>
           ${grp.senses
             .map((sid) => {
               const s = getSenseById(sid);
-              const cur = Number(state.profile.sensitivities?.[sid] || 1);
+              const cur = Number(shownValues?.[sid] || 1);
+              const src = sources?.[sid];
+              const srcTag = src && src !== "default" ? `<span class="source-tag">${src === "you" ? "Your choice" : `From ${escapeHtml(src)}`}</span>` : "";
               return `
                 <div class="pref-sub-row">
-                  <span class="pref-sub-label">${escapeHtml(s.label)}</span>
-                  <div class="mini-scale">
-                    ${[1, 2, 3]
-                      .map(
-                        (n) =>
-                          `<button type="button" class="mini-scale-btn ${cur === n ? `active-${n}` : ""}" data-sense="${sid}" data-val="${n}">${n}</button>`
-                      )
-                      .join("")}
-                  </div>
+                  <span class="pref-sub-label">${escapeHtml(s.label)}
+                    <span class="pref-sub-value">${cur} · ${escapeHtml(scaleLabel(cur))}</span>
+                    ${srcTag}
+                  </span>
+                  <div class="mini-scale">${scaleButtons(`data-sense="${sid}"`, cur)}</div>
                 </div>
               `;
             })
@@ -623,18 +780,13 @@ function renderPreferencesPage() {
     });
 
   el("prefsGroupList")
-    .querySelectorAll(".group-set-all")
+    .querySelectorAll(".mini-scale-btn[data-set-all]")
     .forEach((btn) => {
       btn.addEventListener("click", () => {
         const grp = SENSORY_GROUPS.find((g) => g.id === btn.dataset.group);
-        const val = Number(btn.dataset.val);
-        if (grp) {
-          grp.senses.forEach((sid) => {
-            state.profile.sensitivities[sid] = val;
-          });
-          el("prefsSavedBar").classList.add("hidden");
-          renderPreferencesPage();
-        }
+        if (grp) grp.senses.forEach((sid) => setUserValue(sid, Number(btn.dataset.val)));
+        el("prefsSavedBar").classList.add("hidden");
+        renderPreferencesPage();
       });
     });
 
@@ -642,11 +794,63 @@ function renderPreferencesPage() {
     .querySelectorAll(".mini-scale-btn[data-sense]")
     .forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.profile.sensitivities[btn.dataset.sense] = Number(btn.dataset.val);
+        setUserValue(btn.dataset.sense, Number(btn.dataset.val));
         el("prefsSavedBar").classList.add("hidden");
         renderPreferencesPage();
       });
     });
+}
+
+/* The user's own choice always wins over presets, and only the user can pick 5. */
+function setUserValue(senseId, val) {
+  const v = Math.max(1, Math.min(5, val));
+  if (!state.profile.user_overrides) state.profile.user_overrides = {};
+  state.profile.user_overrides[senseId] = v;
+  if (!state.profile.value_source) state.profile.value_source = {};
+  state.profile.value_source[senseId] = "you";
+  if (state.presetDraft) {
+    state.presetDraft.sensitivities[senseId] = v;
+    state.presetDraft.source[senseId] = "you";
+  } else {
+    state.profile.sensitivities[senseId] = v;
+  }
+}
+
+async function toggleCondition(condId) {
+  const current = state.presetDraft ? state.presetDraft.conditions : state.profile.conditions || ["autism"];
+  let next = current.includes(condId) ? current.filter((c) => c !== condId) : [...current, condId];
+  if (!next.length) return; // at least one condition
+  try {
+    const res = await fetch("/api/preferences/preset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conditions: next, user_overrides: state.profile.user_overrides || {} }),
+    });
+    if (!res.ok) throw new Error(`Server returned ${res.status}`);
+    state.presetDraft = await res.json();
+    el("prefsSavedBar").classList.add("hidden");
+    // Open every group so the draft can be checked before confirming
+    SENSORY_GROUPS.forEach((g) => state.openPrefGroups.add(g.id));
+    renderPreferencesPage();
+  } catch (err) {
+    alert(`Could not build preset draft: ${err.message}`);
+  }
+}
+
+function confirmPresetDraft() {
+  const d = state.presetDraft;
+  if (!d) return;
+  state.profile.conditions = d.conditions;
+  state.profile.condition = d.conditions[0];
+  state.profile.sensitivities = { ...d.sensitivities };
+  state.profile.value_source = { ...d.source };
+  state.profile.scale_version = SCALE_VERSION;
+  state.presetDraft = null;
+  saveProfile();
+  updateHeaderPill();
+  clearRoadmap();
+  renderPreferencesPage();
+  el("prefsSavedBar").classList.remove("hidden");
 }
 
 /* ==================== SCREEN 3: 2-LOCATION SINGAPORE MAP ==================== */
@@ -761,6 +965,7 @@ function renderScoredGroups() {
     if (!items.length) return "";
 
     const redCount = items.filter((i) => i.impact.color === "red").length;
+    const amberCount = items.filter((i) => i.impact.color === "amber").length;
     const greyCount = items.filter((i) => i.impact.color === "grey").length;
     const greenCount = items.filter((i) => i.impact.color === "green").length;
 
@@ -772,6 +977,10 @@ function renderScoredGroups() {
       groupColor = "red";
       badgeCls = "badge-red";
       badgeText = `${redCount} watch-out`;
+    } else if (amberCount > 0) {
+      groupColor = "amber";
+      badgeCls = "badge-amber";
+      badgeText = `${amberCount} with support`;
     } else if (greyCount > 0 && greenCount === 0) {
       groupColor = "grey";
       badgeCls = "badge-grey";
@@ -792,12 +1001,12 @@ function renderScoredGroups() {
               const scoreTxt =
                 item.impact.location_intensity !== null &&
                 item.impact.location_intensity !== undefined
-                  ? `Place ${item.impact.location_intensity}/3 · Yours ${item.user_sensitivity}/3`
+                  ? `${COLOUR_WORDS[item.impact.color]} · Place ${item.impact.location_intensity}/3 · Yours ${item.impact.user_sensitivity}/5`
                   : "Not confirmed";
               return `
                 <button type="button" class="fact-item-btn" data-item-idx="${globalIdx}">
                   <div class="fact-item-left">
-                    <span class="dot dot-${item.impact.color}"></span>
+                    <span class="dot dot-${item.impact.color}" aria-label="${COLOUR_WORDS[item.impact.color]}"></span>
                     <div>
                       <span class="fact-item-title">${escapeHtml(item.short_label)}</span>
                       <span class="fact-item-meta">${escapeHtml(scoreTxt)}</span>
@@ -965,9 +1174,10 @@ function openSourceModal(item) {
 
   el("sourceModalBody").innerHTML = `
     <p style="margin:0 0 8px">${escapeHtml(item.detail)}</p>
-    <div class="proof-box" style="background:#eaf5ee">
-      <strong>${escapeHtml(item.impact.impact_label)}</strong>
+    <div class="proof-box impact-box impact-${item.impact.color}">
+      <strong><span class="dot dot-${item.impact.color}"></span> ${escapeHtml(item.impact.impact_label)}</strong>
     </div>
+    ${renderGridExplainer(item)}
     ${sourceHtml}
     ${communityNoteHtml}
     ${reviewSectionHtml}
@@ -975,6 +1185,37 @@ function openSourceModal(item) {
 
   bindReviewFormEvents(item);
   el("sourceModal").classList.remove("hidden");
+}
+
+/* Shows the colour grid with this item's cell highlighted: the exact rule CalmOut used. */
+function renderGridExplainer(item) {
+  const intensity = item.impact.location_intensity;
+  if (intensity === null || intensity === undefined) {
+    return `<p class="grid-note">⚪ Place level not confirmed, so CalmOut does not guess a colour.</p>`;
+  }
+  const sens = Number(item.impact.user_sensitivity);
+  const head = [0, 1, 2, 3].map((c) => `<th scope="col">${c}</th>`).join("");
+  const rows = [1, 2, 3, 4, 5]
+    .map((r) => {
+      const cells = COLOUR_GRID[r]
+        .map((colour, c) => {
+          const hit = r === sens && c === intensity;
+          return `<td class="cell-${colour} ${hit ? "cell-hit" : ""}" ${hit ? 'aria-current="true"' : ""}>${hit ? "●" : ""}</td>`;
+        })
+        .join("");
+      return `<tr class="${r === sens ? "row-hit" : ""}"><th scope="row">${r} ${getScaleStep(r).emoji}</th>${cells}</tr>`;
+    })
+    .join("");
+  return `
+    <details class="quiet-disclosure grid-disclosure">
+      <summary>How this colour was decided</summary>
+      <p class="grid-note">Row: ${sens} · ${escapeHtml(scaleLabel(sens))}. Column: place level ${intensity}/3. Support level never changes colours.</p>
+      <table class="colour-grid">
+        <thead><tr><th scope="col">You ↓ · Place →</th>${head}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </details>
+  `;
 }
 
 function bindReviewFormEvents(item) {
@@ -1105,6 +1346,19 @@ function getCalmingSceneSvg(zoneId, timeWindow) {
         <rect y="112" width="420" height="18" fill="${isEve ? "#444C66" : "#E7DEC9"}"/>
       </svg>`;
   }
+  if (zoneId === "quiet_break") {
+    return `
+      <svg viewBox="0 0 420 130" class="step-scene-svg" aria-hidden="true">
+        <rect width="420" height="130" fill="#F1F7F1"/>
+        <circle cx="340" cy="36" r="20" fill="#FDE9C4"/>
+        <ellipse cx="210" cy="112" rx="150" ry="12" fill="#DCEBDC"/>
+        <rect x="160" y="78" width="100" height="12" rx="6" fill="#C9A98A"/>
+        <rect x="170" y="90" width="8" height="20" fill="#B8977A"/>
+        <rect x="242" y="90" width="8" height="20" fill="#B8977A"/>
+        <circle cx="105" cy="80" r="26" fill="#A9D4B5"/>
+        <rect x="101" y="96" width="8" height="18" fill="#B8977A"/>
+      </svg>`;
+  }
   if (zoneId === "np_library_zone") {
     return `
       <svg viewBox="0 0 420 130" class="step-scene-svg" aria-hidden="true">
@@ -1142,6 +1396,7 @@ function clearRoadmap() {
   el("roadmapContent").classList.add("hidden");
   el("geminiBadgeBar").classList.add("hidden");
   el("memoryAppliedBar").classList.add("hidden");
+  el("supportPlanBar").classList.add("hidden");
 }
 
 function renderPlanHeader() {
@@ -1197,9 +1452,30 @@ function renderRoadmap() {
     memBar.textContent = `🧠 Adapted from your last survey: ${memory_applied.slice(0, 3).join(" · ")}`;
   } else {
     const lovesTxt = (state.profile.loves || []).slice(0, 2).join(", ");
-    memBar.textContent = `🧠 Using saved profile: ${state.profile.name} · Autism (${lvl})${lovesTxt ? ` · Loves ${lovesTxt}` : ""}`;
+    memBar.textContent = `🧠 Using saved profile: ${state.profile.name} · ${getConditionLabels(state.profile.conditions)} (${lvl})${lovesTxt ? ` · Loves ${lovesTxt}` : ""}`;
   }
   memBar.classList.remove("hidden");
+
+  // How support level shaped this plan (colours are the same at every level)
+  const sp = roadmap.support_plan;
+  const spBar = el("supportPlanBar");
+  if (sp) {
+    const skipped = sp.skipped_for_comfort || [];
+    spBar.innerHTML = `
+      <div><strong>🧩 ${escapeHtml(sp.rule)}</strong></div>
+      ${sp.breaks_added ? `<div class="group-sub">☕ ${sp.breaks_added} quiet break${sp.breaks_added > 1 ? "s" : ""} added.</div>` : ""}
+      ${
+        skipped.length
+          ? `<div class="group-sub">🌿 Left out for comfort today: ${skipped
+              .map((z) => `<span class="dot dot-${z.zone_colour}"></span> ${escapeHtml(z.zone_name)}`)
+              .join(", ")}. Try another time.</div>`
+          : ""
+      }
+    `;
+    spBar.classList.remove("hidden");
+  } else {
+    spBar.classList.add("hidden");
+  }
 
   if (roadmap.conflict_resolution) {
     el("roadmapConflictBox").textContent = shorten(roadmap.conflict_resolution, 110);
@@ -1232,8 +1508,8 @@ function renderActiveStep() {
   el("stepTabs").innerHTML = steps
     .map(
       (s, i) => `
-      <button type="button" class="step-tab ${i === state.activeStepIdx ? "active" : ""}" data-idx="${i}">
-        Step ${i + 1}
+      <button type="button" class="step-tab ${i === state.activeStepIdx ? "active" : ""} ${s.step_type === "break" ? "tab-break" : ""}" data-idx="${i}">
+        ${s.step_type === "break" ? "☕ Break" : `${s.zone_colour ? `<span class="dot dot-${s.zone_colour}"></span>` : ""} Step ${i + 1}`}
       </button>
     `
     )
@@ -1248,7 +1524,16 @@ function renderActiveStep() {
       });
     });
 
-  const sceneSvg = getCalmingSceneSvg(step.zone_id, state.timeWindow);
+  const isBreak = step.step_type === "break";
+  const sceneSvg = getCalmingSceneSvg(isBreak ? "quiet_break" : step.zone_id, state.timeWindow);
+  const colourPill =
+    !isBreak && step.zone_colour
+      ? `<span class="zone-colour-pill tone-${step.zone_colour}"><span class="dot dot-${step.zone_colour}"></span> ${escapeHtml(COLOUR_WORDS[step.zone_colour])}</span>`
+      : "";
+  const optionalPill = step.optional ? `<span class="zone-colour-pill tone-optional">Optional</span>` : "";
+  const tipRow = step.support_tip
+    ? `<div class="visual-row row-tip"><span class="visual-row-ico" aria-hidden="true">💡</span><span>${escapeHtml(step.support_tip)}</span></div>`
+    : "";
   const prepText =
     step.prep_action ||
     `Keep ${(state.profile.helpers?.[0] || "ear defenders").toLowerCase()} handy.`;
@@ -1273,6 +1558,8 @@ function renderActiveStep() {
 
       <div class="step-body-pad">
         <h3 class="step-card-title">${escapeHtml(step.zone_name)}</h3>
+        ${colourPill || optionalPill ? `<div class="pill-wrap step-pills">${colourPill}${optionalPill}</div>` : ""}
+        ${tipRow}
 
         <div class="visual-row row-prep">
           <span class="visual-row-ico" aria-hidden="true">🎧</span>
@@ -1289,7 +1576,7 @@ function renderActiveStep() {
           <span>${escapeHtml(shorten(step.transition_warning, 82))}</span>
         </div>
 
-        <div class="step-escape-bar">
+        <div class="step-escape-bar ${step.show_quiet_spot ? "escape-strong" : ""}">
           <span><strong>🌿 Quiet spot:</strong> ${escapeHtml(step.escape_quiet_spot?.name || "Nearest calm exit")}</span>
           <button type="button" class="btn-soft step-quiet-btn" data-zone="${escapeHtml(step.zone_id || "")}">
             Go →
@@ -1346,8 +1633,8 @@ function handleSaveCheckin() {
 
   if (state.checkinScaleVal > 0) {
     const senseId = el("checkinSenseSelect").value;
-    state.profile.sensitivities[senseId] = state.checkinScaleVal;
-    const scoreTxt = `${getSenseById(senseId).short_label} → ${state.checkinScaleVal}/3`;
+    setUserValue(senseId, state.checkinScaleVal);
+    const scoreTxt = `${getSenseById(senseId).short_label} → ${state.checkinScaleVal}/5`;
     updateNote = chosenTags.length ? `${scoreTxt} · ${chosenTags[0]}` : scoreTxt;
   }
 
@@ -1446,12 +1733,15 @@ async function handleOnboardingDraft() {
     const res = await fetch("/api/onboarding", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description: text, mode: state.profile.mode }),
+      body: JSON.stringify({
+        description: text,
+        mode: state.profile.mode,
+        conditions: state.profile.conditions?.length ? state.profile.conditions : ["autism"],
+      }),
     });
     const data = await res.json();
     if (data.draft) {
       state.profile.name = data.draft.name || state.profile.name;
-      state.profile.condition = "autism";
       if (data.draft.support_level) state.profile.support_level = data.draft.support_level;
       state.profile.sensitivities = {
         ...state.profile.sensitivities,
@@ -1461,7 +1751,7 @@ async function handleOnboardingDraft() {
       if (data.draft.loves?.length) state.profile.loves = data.draft.loves;
       el("prefsSavedBar").classList.add("hidden");
       renderPreferencesPage();
-      el("onboardingStatus").textContent = "✓ Filled — tap Save Preferences below to confirm.";
+      el("onboardingStatus").textContent = "📝 Draft filled (1–4 only; 5 is yours to choose). Check it, then tap Save.";
     }
   } catch (err) {
     el("onboardingStatus").textContent = `Error: ${err.message}`;
