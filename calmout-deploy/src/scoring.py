@@ -1,7 +1,7 @@
 """Deterministic sensory preference comparison & 0ms quiet-spot lookup.
 
 Compares a user's Personalisation Preferences:
-  - condition: strictly 'autism' for this demo
+  - conditions: one or more of 'autism', 'adhd' (presets pre-fill a draft)
   - support_level: 'mild' (Gentle support) | 'moderate' (Steady support) | 'high' (High sensory support)
   - sensitivities: 1-5 scale per sensory issue (1 = Doesn't bother them ... 5 = Always too much)
 
@@ -21,7 +21,13 @@ from typing import Any
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "venues.json"
 
 VALID_TIME_WINDOWS = ("morning", "afternoon", "evening")
-ALLOWED_CONDITIONS = ("autism",)
+ALLOWED_CONDITIONS = ("autism", "adhd")
+CONDITION_LABELS: dict[str, str] = {"autism": "Autism", "adhd": "ADHD"}
+
+# Condition presets pre-fill sensitivities as a DRAFT the user confirms.
+# Presets stay between 2 and 4; only the user can choose 5 (or 1).
+PRESET_MIN = 2
+PRESET_MAX = 4
 SUPPORT_LABELS: dict[str, str] = {
     "mild": "Gentle support (Mild)",
     "moderate": "Steady support (Moderate)",
@@ -131,16 +137,11 @@ def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
     """Validate and normalize user personalisation preferences.
 
     Enforces demo scope rules:
-      - condition MUST be 'autism'
+      - conditions: one or more of ALLOWED_CONDITIONS (old single 'condition' accepted)
       - support_level MUST be 'mild', 'moderate', or 'high'
       - each sensitivity is on the 1-5 scale (old 1-3 profiles are converted)
     """
-    condition = str(profile.get("condition", "autism")).strip().lower()
-    if condition not in ALLOWED_CONDITIONS:
-        raise ValueError(
-            f"Condition '{condition}' is not enabled in this demo. "
-            "Only 'autism' is supported."
-        )
+    conditions = normalize_conditions(profile)
 
     support_level = str(profile.get("support_level", "moderate")).strip().lower()
     if support_level not in SUPPORT_LABELS:
@@ -160,7 +161,9 @@ def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
     return {
         "mode": "self" if profile.get("mode") == "self" else "caregiver",
         "name": (profile.get("name") or ("Alex" if profile.get("mode") == "self" else "Ethan")).strip(),
-        "condition": condition,
+        "condition": conditions[0],
+        "conditions": conditions,
+        "conditions_label": conditions_label(conditions),
         "support_level": support_level,
         "support_label": SUPPORT_LABELS[support_level],
         "sensitivities": normalized_sensitivities,
@@ -168,6 +171,106 @@ def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
         "helpers": list(profile.get("helpers", [])),
         "loves": list(profile.get("loves", [])),
     }
+
+
+def normalize_conditions(profile: dict[str, Any]) -> list[str]:
+    """Return the profile's conditions as a de-duplicated list of allowed ids.
+
+    Accepts the new `conditions` list or the old single `condition` field.
+    """
+    raw = profile.get("conditions")
+    if not raw:
+        raw = [profile.get("condition") or "autism"]
+    if isinstance(raw, str):
+        raw = [raw]
+    conditions: list[str] = []
+    for item in raw:
+        cid = str(item).strip().lower()
+        if cid not in ALLOWED_CONDITIONS:
+            allowed = ", ".join(ALLOWED_CONDITIONS)
+            raise ValueError(
+                f"Condition '{cid}' is not enabled in this demo. Choose from: {allowed}."
+            )
+        if cid not in conditions:
+            conditions.append(cid)
+    return conditions
+
+
+def conditions_label(conditions: list[str]) -> str:
+    """Human label such as 'Autism + ADHD'."""
+    return " + ".join(CONDITION_LABELS.get(c, c) for c in conditions)
+
+
+def build_condition_preset(
+    conditions: list[str],
+    supported_conditions: list[dict[str, Any]],
+    sense_ids: list[str],
+) -> dict[str, int]:
+    """Combine condition presets into one draft.
+
+    Each preset value is held between PRESET_MIN and PRESET_MAX (never 5).
+    With several conditions, the highest value per sense wins. Senses a preset
+    does not mention start at PRESET_MIN.
+    """
+    catalog = {c["id"]: c for c in supported_conditions}
+    draft = {sid: PRESET_MIN for sid in sense_ids}
+    for cid in conditions:
+        preset = catalog.get(cid, {}).get("preset") or {}
+        for sid in sense_ids:
+            if sid in preset:
+                value = max(PRESET_MIN, min(PRESET_MAX, int(preset[sid])))
+                draft[sid] = max(draft[sid], value)
+    return draft
+
+
+def apply_user_overrides(preset: dict[str, int], user_overrides: dict[str, Any]) -> dict[str, int]:
+    """The user's own choices (1-5) always replace preset values."""
+    merged = dict(preset)
+    for sid, val in (user_overrides or {}).items():
+        merged[sid] = normalize_sensitivity_value(val)
+    return merged
+
+
+def build_preset_draft(
+    conditions: list[str],
+    supported_conditions: list[dict[str, Any]],
+    sense_ids: list[str],
+    user_overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Draft sensitivities for the user to confirm, with where each value came from."""
+    conds = normalize_conditions({"conditions": conditions})
+    preset = build_condition_preset(conds, supported_conditions, sense_ids)
+    overrides = {k: v for k, v in (user_overrides or {}).items() if k in sense_ids}
+    merged = apply_user_overrides(preset, overrides)
+
+    catalog = {c["id"]: c for c in supported_conditions}
+    source: dict[str, str] = {}
+    for sid in sense_ids:
+        if sid in overrides:
+            source[sid] = "you"
+            continue
+        setters = [
+            CONDITION_LABELS.get(cid, cid)
+            for cid in conds
+            if sid in (catalog.get(cid, {}).get("preset") or {})
+            and max(PRESET_MIN, min(PRESET_MAX, int(catalog[cid]["preset"][sid]))) == preset[sid]
+        ]
+        source[sid] = " + ".join(setters) if setters else "default"
+
+    return {
+        "is_draft": True,
+        "conditions": conds,
+        "conditions_label": conditions_label(conds),
+        "preset": preset,
+        "sensitivities": merged,
+        "source": source,
+        "scale_version": SCALE_VERSION,
+    }
+
+
+def cap_draft_sensitivities(values: dict[str, Any]) -> dict[str, int]:
+    """AI or preset drafts may suggest 1-4 only; 5 is reserved for the user."""
+    return {sid: min(PRESET_MAX, normalize_sensitivity_value(v)) for sid, v in values.items()}
 
 
 def grid_colour(user_sensitivity: int, location_intensity: int) -> str:
@@ -414,7 +517,7 @@ def score_venue(
             "headline": f"Likely too much for {subject} in the {tw}",
             "detail": (
                 f"{red_core_count} core sensory issue(s) active in the {tw} "
-                f"(Autism · {prefs['support_label']}). Switch to Morning or plan a short escape-ready visit."
+                f"({prefs['conditions_label']} · {prefs['support_label']}). Switch to Morning or plan a short escape-ready visit."
             ),
         }
     elif red_total_count >= 1 or amber_count >= 1:
@@ -445,6 +548,8 @@ def score_venue(
         "computed_by": "deterministic_code",
         "preferences_applied": {
             "condition": prefs["condition"],
+            "conditions": prefs["conditions"],
+            "conditions_label": prefs["conditions_label"],
             "support_level": prefs["support_level"],
             "support_label": prefs["support_label"],
             "venue_red_core_cutoff": VENUE_RED_CORE_CUTOFF,

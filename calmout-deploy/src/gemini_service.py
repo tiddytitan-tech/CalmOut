@@ -19,7 +19,13 @@ import re
 from pathlib import Path
 from typing import Any
 
-from src.scoring import get_nearest_quiet_spot, validate_preferences
+from src.scoring import (
+    cap_draft_sensitivities,
+    conditions_label,
+    get_nearest_quiet_spot,
+    normalize_conditions,
+    validate_preferences,
+)
 from src.verification import verify_roadmap, verify_scout_result
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
@@ -271,10 +277,10 @@ def generate_route_guide(
             "profile": {
                 "mode": prefs["mode"],
                 "name": prefs["name"],
-                "condition": prefs["condition"],
+                "conditions": prefs["conditions_label"],
                 "support_level": prefs["support_level"],
                 "support_label": prefs["support_label"],
-                "sensitivities_1_to_3": prefs["sensitivities"],
+                "sensitivities_1_to_5": prefs["sensitivities"],
                 "helpers": prefs["helpers"],
                 "loves": prefs["loves"],
                 "remembered_from_past_outings": memory_tags,
@@ -458,15 +464,28 @@ def scout_new_venue(venue_name: str, time_window: str = "morning") -> dict[str, 
     }
 
 
-def draft_profile_from_text(description: str, mode: str = "caregiver") -> dict[str, Any]:
+def draft_profile_from_text(
+    description: str,
+    mode: str = "caregiver",
+    conditions: list[str] | None = None,
+) -> dict[str, Any]:
+    """Draft a profile from plain English. Values are capped at 4: only the user sets 5."""
+    conds = normalize_conditions({"conditions": conditions or ["autism"]})
     if is_gemini_configured():
         system_prompt = load_prompt("onboarding.md")
         raw, model_used, _ = _call_gemini_json(
             system_instruction=system_prompt,
-            user_payload=f"Mode: {mode}\nUser description: {description}",
+            user_payload=(
+                f"Mode: {mode}\nConditions: {conditions_label(conds)}\n"
+                f"User description: {description}"
+            ),
             use_google_search=False,
         )
-        raw["condition"] = "autism"
+        raw["condition"] = conds[0]
+        raw["conditions"] = conds
+        raw["sensitivities"] = cap_draft_sensitivities(raw.get("sensitivities") or {})
+        raw["scale_version"] = 2
+        raw["is_draft"] = True
         return {
             "engine_mode": "live_gemini_onboarding",
             "model_used": model_used,
@@ -480,20 +499,21 @@ def draft_profile_from_text(description: str, mode: str = "caregiver") -> dict[s
     elif any(k in lower for k in ("mild", "gentle", "slight")):
         support_level = "mild"
 
-    sensitivities = {
-        "sudden_noise": 3 if any(k in lower for k in ("noise", "loud", "roar", "sound")) else 1,
-        "background_noise": 2 if any(k in lower for k in ("echo", "noise", "loud")) else 1,
-        "loud_music": 3 if any(k in lower for k in ("music", "loud", "noise")) else 1,
-        "crowds": 3 if any(k in lower for k in ("crowd", "busy", "queue")) else 1,
-        "bright_flashing_lights": 3 if any(k in lower for k in ("flash", "bright", "light")) else 1,
-        "dim_dark_spaces": 2 if "dark" in lower else 1,
-        "cold_aircon": 2 if "cold" in lower else 1,
-        "heat_humidity_mist": 2 if any(k in lower for k in ("hot", "heat", "humid", "mist")) else 1,
-        "strong_smells": 2 if "smell" in lower else 1,
-        "touch_contact": 3 if any(k in lower for k in ("touch", "wet", "damp")) else 1,
+    # Keyword draft on the 1-5 scale, capped at 4 (only the user can set 5)
+    sensitivities = cap_draft_sensitivities({
+        "sudden_noise": 4 if any(k in lower for k in ("noise", "loud", "roar", "sound")) else 1,
+        "background_noise": 3 if any(k in lower for k in ("echo", "noise", "loud")) else 1,
+        "loud_music": 4 if any(k in lower for k in ("music", "loud", "noise")) else 1,
+        "crowds": 4 if any(k in lower for k in ("crowd", "busy", "queue")) else 1,
+        "bright_flashing_lights": 4 if any(k in lower for k in ("flash", "bright", "light")) else 1,
+        "dim_dark_spaces": 3 if "dark" in lower else 1,
+        "cold_aircon": 3 if "cold" in lower else 1,
+        "heat_humidity_mist": 3 if any(k in lower for k in ("hot", "heat", "humid", "mist")) else 1,
+        "strong_smells": 3 if "smell" in lower else 1,
+        "touch_contact": 4 if any(k in lower for k in ("touch", "wet", "damp")) else 1,
         "animals_closeup": 1,
-        "transitions": 3 if any(k in lower for k in ("transition", "surprise", "change")) else 1,
-    }
+        "transitions": 4 if any(k in lower for k in ("transition", "surprise", "change")) else 1,
+    })
     helpers = ["Ear defenders", "5-min quiet break"]
     loves = ["Dinosaurs"] if "dinosaur" in lower else ["Calm walks"]
 
@@ -502,9 +522,12 @@ def draft_profile_from_text(description: str, mode: str = "caregiver") -> dict[s
         "model_used": "local-keyword-preview",
         "draft": {
             "name": "Alex" if mode == "self" else "Ethan",
-            "condition": "autism",
+            "condition": conds[0],
+            "conditions": conds,
             "support_level": support_level,
             "sensitivities": sensitivities,
+            "scale_version": 2,
+            "is_draft": True,
             "helpers": helpers,
             "loves": loves,
         },

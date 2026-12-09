@@ -2,7 +2,7 @@
 
 Verifies:
   1. Demo scope: exactly 2 venues (Gardens by the Bay & Northpoint City).
-  2. Preferences validation: only 'autism' is selectable; invalid conditions rejected.
+  2. Preferences validation: only enabled conditions (autism, adhd) are selectable.
   3. 1-5 sensitivity scale x location sensory intensity (0-3) colour grid; support level
      ('mild', 'moderate', 'high') never changes colours (see test_colour_grid.py).
   4. Gardens by the Bay Morning (green) -> Evening (red) flip is 100% deterministic.
@@ -48,13 +48,23 @@ class TestCalmOutPreferencesAndGrounding(unittest.TestCase):
         venue_ids = [v["id"] for v in self.dataset["venues"]]
         self.assertEqual(venue_ids, ["gardens_by_the_bay", "northpoint_city"])
 
-    def test_only_autism_condition_is_allowed_in_demo(self) -> None:
+    def test_only_enabled_conditions_are_allowed_in_demo(self) -> None:
         valid = validate_preferences(self.ethan)
-        self.assertEqual(valid["condition"], "autism")
+        self.assertEqual(valid["conditions"], ["autism"])
         self.assertEqual(valid["support_level"], "moderate")
 
+        both = copy.deepcopy(self.ethan)
+        both["conditions"] = ["autism", "adhd", "autism"]
+        self.assertEqual(validate_preferences(both)["conditions"], ["autism", "adhd"])
+        self.assertEqual(validate_preferences(both)["conditions_label"], "Autism + ADHD")
+
+        # Old single-condition profiles still work
+        legacy = {"condition": "autism", "sensitivities": {}}
+        self.assertEqual(validate_preferences(legacy)["conditions"], ["autism"])
+
+        # 'Sensory Processing' is still 'coming soon'
         bad_profile = copy.deepcopy(self.ethan)
-        bad_profile["condition"] = "adhd"
+        bad_profile["conditions"] = ["autism", "spd"]
         with self.assertRaises(ValueError):
             validate_preferences(bad_profile)
 

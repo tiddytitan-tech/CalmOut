@@ -2,7 +2,8 @@
 
 Serves:
   - CalmOut mobile-first web UI (src/static/)
-  - Preferences personalisation validation (Autism-only, mild/moderate/high support, 1-3 scale)
+  - Preferences personalisation validation (Autism and/or ADHD, mild/moderate/high support, 1-5 scale)
+  - Condition preset drafts (2-4, highest per sense, user choices always win)
   - Deterministic comparison engine & 0ms 'Too much' quiet-spot endpoints
   - Closed-World Gemini 4 Neon Route Guide + Verification Gate
   - Open-World Gemini 4 Neon Venue Scout (Google Search Grounding)
@@ -33,6 +34,7 @@ from src.scoring import (
     get_venue_by_id,
     load_dataset,
     score_venue,
+    build_preset_draft,
     validate_preferences,
 )
 
@@ -59,8 +61,12 @@ if STATIC_DIR.exists():
 class ProfilePayload(BaseModel):
     mode: Literal["self", "caregiver"] = "caregiver"
     name: str = Field(default="Ethan", max_length=60)
-    # Demo constraint: only 'autism' can be selected
-    condition: Literal["autism"] = "autism"
+    # Demo scope: autism and ADHD are enabled; several can be chosen together.
+    # `condition` is the old single-condition field, still accepted.
+    condition: Literal["autism", "adhd"] | None = None
+    conditions: list[Literal["autism", "adhd"]] = Field(default_factory=list)
+    # The user's own 1-5 choices; these always win over condition presets.
+    user_overrides: dict[str, int] = Field(default_factory=dict)
     support_level: Literal["mild", "moderate", "high"] = "moderate"
     # 1-5 sensitivity scale per sensory variable. Profiles without
     # scale_version 2 were saved on the old 1-3 scale and are converted.
@@ -109,6 +115,12 @@ class ScoutRequest(BaseModel):
 class OnboardingRequest(BaseModel):
     description: str = Field(min_length=5, max_length=600)
     mode: Literal["self", "caregiver"] = "caregiver"
+    conditions: list[Literal["autism", "adhd"]] = Field(default_factory=lambda: ["autism"])
+
+
+class PresetDraftRequest(BaseModel):
+    conditions: list[Literal["autism", "adhd"]] = Field(min_length=1)
+    user_overrides: dict[str, int] = Field(default_factory=dict)
 
 
 @app.get("/")
@@ -133,6 +145,7 @@ def bootstrap_data() -> dict[str, Any]:
         "supported_conditions": DATASET.get("supported_conditions", []),
         "support_levels": DATASET.get("support_levels", []),
         "sensitivity_scale": DATASET.get("sensitivity_scale", []),
+        "sensitivity_scale_version": DATASET.get("sensitivity_scale_version", 2),
         "senses": DATASET.get("senses", []),
         "demo_profiles": DATASET.get("demo_profiles", {}),
         "venues": DATASET.get("venues", []),
@@ -145,6 +158,21 @@ def bootstrap_data() -> dict[str, Any]:
 def validate_preferences_endpoint(profile: ProfilePayload) -> dict[str, Any]:
     try:
         return {"valid": True, "normalized": validate_preferences(profile.model_dump())}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/preferences/preset")
+def preset_draft_endpoint(req: PresetDraftRequest) -> dict[str, Any]:
+    """Draft sensitivities from the chosen conditions. Nothing is saved here:
+    the user reviews the draft and confirms it before it becomes their profile."""
+    try:
+        return build_preset_draft(
+            conditions=list(req.conditions),
+            supported_conditions=DATASET.get("supported_conditions", []),
+            sense_ids=[s["id"] for s in DATASET.get("senses", [])],
+            user_overrides=req.user_overrides,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -231,7 +259,9 @@ def scout_endpoint(req: ScoutRequest) -> dict[str, Any]:
 @app.post("/api/onboarding")
 def onboarding_endpoint(req: OnboardingRequest) -> dict[str, Any]:
     try:
-        return draft_profile_from_text(description=req.description, mode=req.mode)
+        return draft_profile_from_text(
+            description=req.description, mode=req.mode, conditions=list(req.conditions)
+        )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Onboarding draft failed: {exc}")
 

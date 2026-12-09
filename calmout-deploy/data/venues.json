@@ -6,13 +6,25 @@
       "id": "autism",
       "label": "Autism",
       "enabled": true,
-      "description": "Tailored for autistic sensory comfort and calm pacing."
+      "description": "Tailored for autistic sensory comfort and calm pacing.",
+      "preset_note": "Demo assumption from general public info: noise, crowds, bright lights and sudden changes are common triggers. Not clinical advice.",
+      "preset": {
+        "sudden_noise": 4, "background_noise": 3, "loud_music": 4, "crowds": 4,
+        "bright_flashing_lights": 3, "dim_dark_spaces": 2, "cold_aircon": 2, "heat_humidity_mist": 2,
+        "strong_smells": 3, "touch_contact": 3, "animals_closeup": 2, "transitions": 4
+      }
     },
     {
       "id": "adhd",
       "label": "ADHD",
-      "enabled": false,
-      "description": "Coming soon."
+      "enabled": true,
+      "description": "Tailored for focus, busy surroundings and waiting.",
+      "preset_note": "Demo assumption from general public info: steady background noise and busy surroundings are distracting; some people find noise and touch too intense. Not clinical advice.",
+      "preset": {
+        "sudden_noise": 3, "background_noise": 4, "loud_music": 3, "crowds": 3,
+        "bright_flashing_lights": 3, "dim_dark_spaces": 2, "cold_aircon": 2, "heat_humidity_mist": 2,
+        "strong_smells": 2, "touch_contact": 3, "animals_closeup": 2, "transitions": 3
+      }
     },
     {
       "id": "spd",
@@ -70,6 +82,7 @@
       "name": "Ethan",
       "age": 9,
       "condition": "autism",
+      "conditions": ["autism"],
       "support_level": "moderate",
       "summary": "Autism · Steady support. Sensitive to loud noises and flashing lights; loves dinosaurs.",
       "sensitivities": {
@@ -104,6 +117,7 @@
       "name": "Alex",
       "age": 24,
       "condition": "autism",
+      "conditions": ["autism"],
       "support_level": "mild",
       "summary": "Autism · Gentle support. Avoids sudden noise and dense crowds.",
       "sensitivities": {
@@ -129,6 +143,45 @@
       "loves": [
         "Cool domes",
         "Quiet paths"
+      ]
+    },
+    "maya": {
+      "id": "maya",
+      "mode": "caregiver",
+      "name": "Maya",
+      "age": 10,
+      "condition": "autism",
+      "conditions": ["autism", "adhd"],
+      "support_level": "moderate",
+      "summary": "Autism + ADHD · Steady support. Autism + ADHD presets, plus the parent's own choices: loud music always too much, fine with animals.",
+      "sensitivities": {
+        "sudden_noise": 4,
+        "background_noise": 4,
+        "loud_music": 5,
+        "crowds": 4,
+        "bright_flashing_lights": 3,
+        "dim_dark_spaces": 2,
+        "cold_aircon": 2,
+        "heat_humidity_mist": 2,
+        "strong_smells": 3,
+        "touch_contact": 3,
+        "animals_closeup": 1,
+        "transitions": 4
+      },
+      "user_overrides": {
+        "loud_music": 5,
+        "animals_closeup": 1
+      },
+      "scale_version": 2,
+      "helpers": [
+        "Ear defenders",
+        "Fidget toy",
+        "Movement break",
+        "Visual timer"
+      ],
+      "loves": [
+        "Dinosaurs",
+        "Running on open grass"
       ]
     }
   },

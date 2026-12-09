@@ -11,6 +11,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.scoring import (  # noqa: E402
+    PRESET_MAX,
+    apply_user_overrides,
+    build_condition_preset,
+    build_preset_draft,
+    cap_draft_sensitivities,
     convert_legacy_sensitivities,
     is_legacy_scale_profile,
     load_dataset,
@@ -75,3 +80,77 @@ class TestProfileConversion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestConditionPresets(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        data = load_dataset()
+        cls.catalog = data["supported_conditions"]
+        cls.sense_ids = [s["id"] for s in data["senses"]]
+
+    def test_presets_in_data_stay_between_2_and_4(self) -> None:
+        for cond in self.catalog:
+            if not cond.get("enabled"):
+                continue
+            self.assertEqual(set(cond["preset"]), set(self.sense_ids), cond["id"])
+            for sid, val in cond["preset"].items():
+                self.assertGreaterEqual(val, 2, f"{cond['id']}.{sid}")
+                self.assertLessEqual(val, 4, f"{cond['id']}.{sid}")
+
+    def test_preset_is_capped_at_4_and_floored_at_2(self) -> None:
+        fake = [{"id": "autism", "preset": {"loud_music": 5, "crowds": 1}}]
+        preset = build_condition_preset(["autism"], fake, ["loud_music", "crowds", "transitions"])
+        self.assertEqual(preset, {"loud_music": 4, "crowds": 2, "transitions": 2})
+        self.assertNotIn(5, build_condition_preset(["autism", "adhd"], self.catalog, self.sense_ids).values())
+
+    def test_several_conditions_take_highest_value_per_sense(self) -> None:
+        fake = [
+            {"id": "autism", "preset": {"crowds": 4, "background_noise": 2}},
+            {"id": "adhd", "preset": {"crowds": 3, "background_noise": 4}},
+        ]
+        preset = build_condition_preset(["autism", "adhd"], fake, ["crowds", "background_noise"])
+        self.assertEqual(preset, {"crowds": 4, "background_noise": 4})
+
+        real = build_condition_preset(["autism", "adhd"], self.catalog, self.sense_ids)
+        autism = build_condition_preset(["autism"], self.catalog, self.sense_ids)
+        adhd = build_condition_preset(["adhd"], self.catalog, self.sense_ids)
+        for sid in self.sense_ids:
+            self.assertEqual(real[sid], max(autism[sid], adhd[sid]), sid)
+
+    def test_user_override_always_wins(self) -> None:
+        preset = build_condition_preset(["autism", "adhd"], self.catalog, self.sense_ids)
+        merged = apply_user_overrides(preset, {"loud_music": 5, "crowds": 1, "transitions": 2})
+        self.assertEqual(merged["loud_music"], 5)  # only the user can set 5
+        self.assertEqual(merged["crowds"], 1)  # user can go below the preset
+        self.assertEqual(merged["transitions"], 2)
+        self.assertEqual(merged["background_noise"], preset["background_noise"])
+
+    def test_draft_marks_sources_and_stays_a_draft(self) -> None:
+        draft = build_preset_draft(["autism", "adhd"], self.catalog, self.sense_ids, {"loud_music": 5})
+        self.assertTrue(draft["is_draft"])
+        self.assertEqual(draft["conditions_label"], "Autism + ADHD")
+        self.assertEqual(draft["sensitivities"]["loud_music"], 5)
+        self.assertEqual(draft["source"]["loud_music"], "you")
+        self.assertEqual(draft["source"]["background_noise"], "ADHD")  # ADHD 4 > autism 3
+        self.assertEqual(draft["source"]["transitions"], "Autism")  # autism 4 > ADHD 3
+        self.assertEqual(draft["source"]["touch_contact"], "Autism + ADHD")  # both 3
+
+    def test_ai_drafts_are_capped_at_4(self) -> None:
+        capped = cap_draft_sensitivities({"loud_music": 5, "crowds": 3, "transitions": "5"})
+        self.assertEqual(capped, {"loud_music": PRESET_MAX, "crowds": 3, "transitions": PRESET_MAX})
+
+
+class TestDemoProfileWithTwoConditions(unittest.TestCase):
+    def test_maya_matches_autism_adhd_preset_plus_her_overrides(self) -> None:
+        data = load_dataset()
+        maya = data["demo_profiles"]["maya"]
+        self.assertEqual(maya["conditions"], ["autism", "adhd"])
+        draft = build_preset_draft(
+            maya["conditions"],
+            data["supported_conditions"],
+            [s["id"] for s in data["senses"]],
+            maya["user_overrides"],
+        )
+        self.assertEqual(maya["sensitivities"], draft["sensitivities"])
+        self.assertEqual(validate_preferences(maya)["conditions_label"], "Autism + ADHD")
