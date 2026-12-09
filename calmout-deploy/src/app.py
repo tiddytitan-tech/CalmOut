@@ -62,8 +62,10 @@ class ProfilePayload(BaseModel):
     # Demo constraint: only 'autism' can be selected
     condition: Literal["autism"] = "autism"
     support_level: Literal["mild", "moderate", "high"] = "moderate"
-    # 1-3 sensitivity scale per sensory variable
+    # 1-5 sensitivity scale per sensory variable. Profiles without
+    # scale_version 2 were saved on the old 1-3 scale and are converted.
     sensitivities: dict[str, int] = Field(default_factory=dict)
+    scale_version: int = 1
     helpers: list[str] = Field(default_factory=list)
     loves: list[str] = Field(default_factory=list)
     trip_memory: list[dict[str, Any]] = Field(default_factory=list)

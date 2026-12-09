@@ -26,29 +26,29 @@
       "id": "mild",
       "label": "Gentle support",
       "subtitle": "Mild sensory needs",
-      "description": "Occasional triggers; small adjustments help.",
-      "multiplier": 0.85
+      "description": "Occasional triggers; small adjustments help."
     },
     {
       "id": "moderate",
       "label": "Steady support",
       "subtitle": "Moderate sensory needs",
-      "description": "Regular triggers need planning and short breaks.",
-      "multiplier": 1.2
+      "description": "Regular triggers need planning and short breaks."
     },
     {
       "id": "high",
       "label": "High sensory support",
       "subtitle": "Intensive sensory needs",
-      "description": "Needs calm pacing, clear cues, and fast quiet exits.",
-      "multiplier": 1.8
+      "description": "Needs calm pacing, clear cues, and fast quiet exits."
     }
   ],
   "sensitivity_scale": [
-    { "value": 1, "label": "1 · Fine", "short": "1 · Fine", "description": "Usually no issue" },
-    { "value": 2, "label": "2 · Care", "short": "2 · Care", "description": "Manageable with care" },
-    { "value": 3, "label": "3 · High", "short": "3 · High", "description": "Likely too much" }
+    { "value": 1, "emoji": "😄", "label": "Doesn't bother them", "label_self": "Doesn't bother me", "short": "1 · 😄" },
+    { "value": 2, "emoji": "🙂", "label": "Slightly", "label_self": "Slightly", "short": "2 · 🙂" },
+    { "value": 3, "emoji": "😐", "label": "Sometimes too much", "label_self": "Sometimes too much", "short": "3 · 😐" },
+    { "value": 4, "emoji": "😟", "label": "Often too much", "label_self": "Often too much", "short": "4 · 😟" },
+    { "value": 5, "emoji": "😣", "label": "Always too much", "label_self": "Always too much", "short": "5 · 😣" }
   ],
+  "sensitivity_scale_version": 2,
   "senses": [
     { "id": "sudden_noise", "label": "Sudden loud noises", "short_label": "Sudden noise", "description": "Misting hiss, roars, hand dryers" },
     { "id": "background_noise", "label": "Background noise & echo", "short_label": "Echo / buzz", "description": "Waterfalls, echoey halls" },
@@ -73,19 +73,20 @@
       "support_level": "moderate",
       "summary": "Autism · Steady support. Sensitive to loud noises and flashing lights; loves dinosaurs.",
       "sensitivities": {
-        "sudden_noise": 3,
-        "background_noise": 2,
-        "loud_music": 3,
-        "crowds": 3,
-        "bright_flashing_lights": 3,
+        "sudden_noise": 5,
+        "background_noise": 3,
+        "loud_music": 5,
+        "crowds": 5,
+        "bright_flashing_lights": 5,
         "dim_dark_spaces": 1,
         "cold_aircon": 1,
         "heat_humidity_mist": 1,
         "strong_smells": 1,
-        "touch_contact": 3,
+        "touch_contact": 5,
         "animals_closeup": 1,
-        "transitions": 3
+        "transitions": 5
       },
+      "scale_version": 2,
       "helpers": [
         "Ear defenders",
         "5-min quiet break",
@@ -106,19 +107,20 @@
       "support_level": "mild",
       "summary": "Autism · Gentle support. Avoids sudden noise and dense crowds.",
       "sensitivities": {
-        "sudden_noise": 3,
-        "background_noise": 2,
+        "sudden_noise": 5,
+        "background_noise": 3,
         "loud_music": 1,
-        "crowds": 3,
+        "crowds": 5,
         "bright_flashing_lights": 1,
         "dim_dark_spaces": 1,
         "cold_aircon": 1,
-        "heat_humidity_mist": 2,
-        "strong_smells": 2,
-        "touch_contact": 2,
+        "heat_humidity_mist": 3,
+        "strong_smells": 3,
+        "touch_contact": 3,
         "animals_closeup": 1,
-        "transitions": 2
+        "transitions": 3
       },
+      "scale_version": 2,
       "helpers": [
         "Noise-cancelling earbuds",
         "Sunglasses",

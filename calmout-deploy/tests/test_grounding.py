@@ -3,10 +3,10 @@
 Verifies:
   1. Demo scope: exactly 2 venues (Gardens by the Bay & Northpoint City).
   2. Preferences validation: only 'autism' is selectable; invalid conditions rejected.
-  3. 1-3 sensitivity scale x location sensory intensity (0-3) x Autism support level
-     ('mild', 'moderate', 'high') accurately distinguishes potential issues vs not a problem.
+  3. 1-5 sensitivity scale x location sensory intensity (0-3) colour grid; support level
+     ('mild', 'moderate', 'high') never changes colours (see test_colour_grid.py).
   4. Gardens by the Bay Morning (green) -> Evening (red) flip is 100% deterministic.
-  5. Unknown sensory variables are NEVER guessed even at high support & sensitivity 3.
+  5. Unknown sensory variables are NEVER guessed even at high support & sensitivity 5.
   6. 'Too much' quiet-spot lookup resolves exact zone quiet spots without inventing rooms.
   7. Verification Gate & Facility Firewall catch and block hallucinated IDs / fake quiet rooms.
 """
@@ -58,7 +58,7 @@ class TestCalmOutPreferencesAndGrounding(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_preferences(bad_profile)
 
-    def test_one_to_three_scale_compared_against_location_intensity(self) -> None:
+    def test_sensitivity_scale_compared_against_location_intensity(self) -> None:
         intense_music = {
             "fact_id": "test_music",
             "sense_id": "loud_music",
@@ -73,9 +73,9 @@ class TestCalmOutPreferencesAndGrounding(unittest.TestCase):
         self.assertEqual(not_a_problem["color"], "green")
         self.assertFalse(not_a_problem["is_potential_issue"])
 
-        # User rates loud_music = 3 (High) -> potential issue
+        # User rates loud_music = 5 (Always too much) -> potential issue
         high_issue = compare_sensory_variable(
-            intense_music, user_sensitivity=3, support_level="moderate", condition="autism"
+            intense_music, user_sensitivity=5, support_level="moderate", condition="autism"
         )
         self.assertEqual(high_issue["color"], "red")
         self.assertTrue(high_issue["is_potential_issue"])
@@ -106,7 +106,7 @@ class TestCalmOutPreferencesAndGrounding(unittest.TestCase):
             "tier": "unknown",
         }
         res = compare_sensory_variable(
-            unknown_fact, user_sensitivity=3, support_level="high", condition="autism"
+            unknown_fact, user_sensitivity=5, support_level="high", condition="autism"
         )
         self.assertEqual(res["color"], "grey")
         self.assertIsNone(res["is_potential_issue"])

@@ -55,11 +55,16 @@ SCALE_LABELS: dict[int, str] = {
 # Fixed for every support level; amber never counts towards it.
 VENUE_RED_CORE_CUTOFF = 3
 
-# Backward-compatible mapping if legacy string ratings are passed
+# Profiles saved before the 1-5 scale carry no scale_version (or 1).
+SCALE_VERSION = 2
+# Old 1-3 value -> new 1-5 value, applied once to old profiles.
+LEGACY_SCALE_CONVERSION: dict[int, int] = {1: 1, 2: 3, 3: 5}
+
+# Backward-compatible mapping if legacy string ratings are passed (new 1-5 scale)
 LEGACY_RATING_TO_SCALE = {
     "love_it": 1,
     "okay": 1,
-    "too_much": 3,
+    "too_much": 5,
 }
 
 
@@ -81,7 +86,7 @@ def get_venue_by_id(dataset: dict[str, Any], venue_id: str) -> dict[str, Any] | 
 def normalize_sensitivity_value(raw_value: Any) -> int:
     """Coerce a user sensitivity value into the strict integer range 1..5."""
     if isinstance(raw_value, bool):
-        return 3 if raw_value else 1
+        return 5 if raw_value else 1
     if isinstance(raw_value, (int, float)):
         val = int(round(raw_value))
         return max(1, min(5, val))
@@ -94,13 +99,41 @@ def normalize_sensitivity_value(raw_value: Any) -> int:
     return 1
 
 
+def is_legacy_scale_profile(profile: dict[str, Any]) -> bool:
+    """True if a profile was saved on the old 1-3 scale and still needs converting.
+
+    Old profiles have no scale_version (or 1). A profile with any value above 3
+    cannot be on the old scale, so it is treated as already converted.
+    """
+    if int(profile.get("scale_version") or 1) >= SCALE_VERSION:
+        return False
+    raw_map = profile.get("sensitivities") or profile.get("ratings") or {}
+    numeric = [v for v in raw_map.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    return not any(v > 3 for v in numeric)
+
+
+def convert_legacy_sensitivities(raw_map: dict[str, Any]) -> dict[str, int]:
+    """Convert old 1-3 sensitivities to the 1-5 scale: 1 -> 1, 2 -> 3, 3 -> 5."""
+    converted: dict[str, int] = {}
+    for sense_id, val in raw_map.items():
+        if isinstance(val, str) and val.strip().lower() in LEGACY_RATING_TO_SCALE:
+            converted[sense_id] = LEGACY_RATING_TO_SCALE[val.strip().lower()]
+            continue
+        try:
+            old = max(1, min(3, int(round(float(val)))))
+        except (TypeError, ValueError):
+            old = 1
+        converted[sense_id] = LEGACY_SCALE_CONVERSION[old]
+    return converted
+
+
 def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
     """Validate and normalize user personalisation preferences.
 
     Enforces demo scope rules:
       - condition MUST be 'autism'
       - support_level MUST be 'mild', 'moderate', or 'high'
-      - each sensitivity MUST be on the 1-3 scale
+      - each sensitivity is on the 1-5 scale (old 1-3 profiles are converted)
     """
     condition = str(profile.get("condition", "autism")).strip().lower()
     if condition not in ALLOWED_CONDITIONS:
@@ -117,6 +150,8 @@ def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
         )
 
     raw_map = profile.get("sensitivities") or profile.get("ratings") or {}
+    if is_legacy_scale_profile(profile):
+        raw_map = convert_legacy_sensitivities(raw_map)
     normalized_sensitivities = {
         sense_id: normalize_sensitivity_value(val)
         for sense_id, val in raw_map.items()
@@ -129,6 +164,7 @@ def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
         "support_level": support_level,
         "support_label": SUPPORT_LABELS[support_level],
         "sensitivities": normalized_sensitivities,
+        "scale_version": SCALE_VERSION,
         "helpers": list(profile.get("helpers", [])),
         "loves": list(profile.get("loves", [])),
     }
