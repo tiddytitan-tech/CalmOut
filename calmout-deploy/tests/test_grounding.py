@@ -80,47 +80,22 @@ class TestCalmOutPreferencesAndGrounding(unittest.TestCase):
         self.assertEqual(high_issue["color"], "red")
         self.assertTrue(high_issue["is_potential_issue"])
 
-    def test_support_level_mild_to_high_shifts_borderline_sensory_variables(self) -> None:
-        moderate_waterfall = {
-            "fact_id": "test_waterfall",
-            "sense_id": "background_noise",
-            "present": "yes",
-            "location_intensity": 2,
-            "tier": "reported",
-        }
-        mild_eval = compare_sensory_variable(
-            moderate_waterfall, user_sensitivity=2, support_level="mild", condition="autism"
-        )
-        moderate_eval = compare_sensory_variable(
-            moderate_waterfall, user_sensitivity=2, support_level="moderate", condition="autism"
-        )
-        high_eval = compare_sensory_variable(
-            moderate_waterfall, user_sensitivity=2, support_level="high", condition="autism"
-        )
-
-        # Mild support handles moderate (2/3) background noise; Steady & High flag it
-        self.assertEqual(mild_eval["color"], "green")
-        self.assertFalse(mild_eval["is_potential_issue"])
-        self.assertEqual(moderate_eval["color"], "red")
-        self.assertTrue(moderate_eval["is_potential_issue"])
-        self.assertGreater(high_eval["risk_score"], moderate_eval["risk_score"])
-
-        # Mild mall AC (intensity 1) with sensitivity 2: green at moderate, red at high
-        mild_ac = {
-            "fact_id": "test_ac",
-            "sense_id": "cold_aircon",
-            "present": "yes",
-            "location_intensity": 1,
-            "tier": "ai_estimate",
-        }
-        ac_mod = compare_sensory_variable(
-            mild_ac, user_sensitivity=2, support_level="moderate", condition="autism"
-        )
-        ac_high = compare_sensory_variable(
-            mild_ac, user_sensitivity=2, support_level="high", condition="autism"
-        )
-        self.assertEqual(ac_mod["color"], "green")
-        self.assertEqual(ac_high["color"], "red")
+    def test_support_level_never_changes_colours(self) -> None:
+        # Support level shapes the Free & Easy plan, not the colour of an item.
+        for sens in range(1, 6):
+            for intensity in range(0, 4):
+                fact = {
+                    "fact_id": "test_support",
+                    "sense_id": "background_noise",
+                    "present": "no" if intensity == 0 else "yes",
+                    "location_intensity": intensity,
+                    "tier": "verified",
+                }
+                colours = {
+                    compare_sensory_variable(fact, sens, support_level=lvl)["color"]
+                    for lvl in ("mild", "moderate", "high")
+                }
+                self.assertEqual(len(colours), 1, f"sensitivity {sens}, intensity {intensity}")
 
     def test_unknown_is_never_guessed_even_at_high_support(self) -> None:
         unknown_fact = {

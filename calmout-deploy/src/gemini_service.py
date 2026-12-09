@@ -245,7 +245,7 @@ def generate_route_guide(
                 "present": item["present"],
                 "location_intensity": item.get("location_intensity"),
                 "user_sensitivity": item.get("user_sensitivity"),
-                "risk_score": item["impact"].get("risk_score"),
+                "grid_cell": item["impact"].get("grid_cell"),
                 "is_potential_issue": item["impact"].get("is_potential_issue"),
                 "short_label": item["short_label"],
                 "detail": item["detail"],

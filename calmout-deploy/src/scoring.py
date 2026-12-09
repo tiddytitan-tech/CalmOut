@@ -3,13 +3,13 @@
 Compares a user's Personalisation Preferences:
   - condition: strictly 'autism' for this demo
   - support_level: 'mild' (Gentle support) | 'moderate' (Steady support) | 'high' (High sensory support)
-  - sensitivities: 1-3 scale per sensory issue (1=Low/No issue, 2=Moderate, 3=High)
+  - sensitivities: 1-5 scale per sensory issue (1 = Doesn't bother them ... 5 = Always too much)
 
 Against each location's sensory variables:
   - location_intensity: 0 (not present) | 1 (mild) | 2 (moderate) | 3 (intense) | None (unknown)
 
-All colour & risk logic runs in pure deterministic code — never in Gemini —
-so results are instant (0ms), explainable, and 100% consistent.
+Colours come from one lookup table (COLOUR_GRID), never from Gemini, so
+results are instant (0ms), explainable, and 100% consistent.
 """
 
 from __future__ import annotations
@@ -22,17 +22,38 @@ DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "venues.json"
 
 VALID_TIME_WINDOWS = ("morning", "afternoon", "evening")
 ALLOWED_CONDITIONS = ("autism",)
-SUPPORT_MULTIPLIERS: dict[str, float] = {
-    "mild": 0.85,
-    "moderate": 1.2,
-    "high": 1.8,
-}
 SUPPORT_LABELS: dict[str, str] = {
     "mild": "Gentle support (Mild)",
     "moderate": "Steady support (Moderate)",
     "high": "High sensory support (Intensive)",
 }
-ISSUE_RISK_THRESHOLD = 3.5
+
+# Colour lookup grid. Rows: user sensitivity 1-5. Columns: location intensity 0-3.
+# This table is the ONLY thing that decides an item's colour (see README,
+# "How CalmOut decides colours"). Support level does not change it.
+COLOUR_GRID: dict[int, tuple[str, str, str, str]] = {
+    1: ("green", "green", "green", "green"),
+    2: ("green", "green", "green", "amber"),
+    3: ("green", "green", "amber", "red"),
+    4: ("green", "amber", "red", "red"),
+    5: ("green", "amber", "red", "red"),
+}
+COLOUR_MEANINGS: dict[str, str] = {
+    "green": "Not a problem",
+    "amber": "Manageable with support",
+    "red": "Potential issue",
+    "grey": "Not confirmed",
+}
+SCALE_LABELS: dict[int, str] = {
+    1: "Doesn't bother them",
+    2: "Slightly",
+    3: "Sometimes too much",
+    4: "Often too much",
+    5: "Always too much",
+}
+# Whole-venue verdict: this many non-optional red items make the venue red.
+# Fixed for every support level; amber never counts towards it.
+VENUE_RED_CORE_CUTOFF = 3
 
 # Backward-compatible mapping if legacy string ratings are passed
 LEGACY_RATING_TO_SCALE = {
@@ -58,18 +79,18 @@ def get_venue_by_id(dataset: dict[str, Any], venue_id: str) -> dict[str, Any] | 
 
 
 def normalize_sensitivity_value(raw_value: Any) -> int:
-    """Coerce a user sensitivity value into the strict integer range 1..3."""
+    """Coerce a user sensitivity value into the strict integer range 1..5."""
     if isinstance(raw_value, bool):
         return 3 if raw_value else 1
     if isinstance(raw_value, (int, float)):
         val = int(round(raw_value))
-        return max(1, min(3, val))
+        return max(1, min(5, val))
     if isinstance(raw_value, str):
         stripped = raw_value.strip().lower()
         if stripped in LEGACY_RATING_TO_SCALE:
             return LEGACY_RATING_TO_SCALE[stripped]
         if stripped.isdigit():
-            return max(1, min(3, int(stripped)))
+            return max(1, min(5, int(stripped)))
     return 1
 
 
@@ -89,7 +110,7 @@ def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
         )
 
     support_level = str(profile.get("support_level", "moderate")).strip().lower()
-    if support_level not in SUPPORT_MULTIPLIERS:
+    if support_level not in SUPPORT_LABELS:
         raise ValueError(
             f"Invalid support_level '{support_level}'. "
             "Expected one of: mild, moderate, high."
@@ -107,11 +128,17 @@ def validate_preferences(profile: dict[str, Any]) -> dict[str, Any]:
         "condition": condition,
         "support_level": support_level,
         "support_label": SUPPORT_LABELS[support_level],
-        "support_multiplier": SUPPORT_MULTIPLIERS[support_level],
         "sensitivities": normalized_sensitivities,
         "helpers": list(profile.get("helpers", [])),
         "loves": list(profile.get("loves", [])),
     }
+
+
+def grid_colour(user_sensitivity: int, location_intensity: int) -> str:
+    """Look up the colour for one sensitivity (1-5) and one location intensity (0-3)."""
+    sens = max(1, min(5, int(user_sensitivity)))
+    intensity = max(0, min(3, int(location_intensity)))
+    return COLOUR_GRID[sens][intensity]
 
 
 def compare_sensory_variable(
@@ -122,31 +149,29 @@ def compare_sensory_variable(
     person_name: str = "Ethan",
     mode: str = "caregiver",
 ) -> dict[str, Any]:
-    """Deterministically compare a user's preference (1-3 + Autism support level)
-    against a location's sensory variable (intensity 0-3).
+    """Compare one location sensory variable against the person's sensitivity.
 
-    Returns colour ('green' | 'red' | 'grey'), boolean is_potential_issue,
-    numeric risk_score, and a plain-English explanation.
+    The colour comes ONLY from COLOUR_GRID (sensitivity row x intensity column).
+    Support level does not change the colour; it shapes the Free & Easy plan.
+    Unknown intensity always returns grey and is never guessed.
     """
-    if condition not in ALLOWED_CONDITIONS:
-        raise ValueError(f"Unsupported condition '{condition}'. Only 'autism' is enabled.")
-    if support_level not in SUPPORT_MULTIPLIERS:
+    if support_level not in SUPPORT_LABELS:
         raise ValueError(f"Unsupported support_level '{support_level}'.")
 
     present = fact.get("present", "unknown")
     tier = fact.get("tier", "unknown")
     loc_intensity = fact.get("location_intensity")
     sens = normalize_sensitivity_value(user_sensitivity)
-    multiplier = SUPPORT_MULTIPLIERS[support_level]
     subject = "you" if mode == "self" else (person_name or "them")
+    yes_no_badge = "Yes" if present == "yes" else "No"
 
-    # Unknown is NEVER guessed regardless of sensitivity or severity
+    # Unknown is NEVER guessed regardless of sensitivity or support level
     if present == "unknown" or tier == "unknown" or loc_intensity is None:
         return {
             "color": "grey",
             "status": "unknown",
             "is_potential_issue": None,
-            "risk_score": None,
+            "grid_cell": None,
             "location_intensity": None,
             "user_sensitivity": sens,
             "support_level": support_level,
@@ -156,85 +181,39 @@ def compare_sensory_variable(
             "comparison_note": "Location sensory level is not confirmed — CalmOut never guesses.",
         }
 
-    yes_no_badge = "Yes" if present == "yes" else "No"
+    intensity = 0 if present == "no" else max(0, min(3, int(loc_intensity)))
+    colour = grid_colour(sens, intensity)
+    is_opt = bool(fact.get("optional_zone", False)) and colour == "red"
+    cell_note = (
+        f"Place intensity {intensity}/3 × sensitivity {sens}/5 "
+        f"({SCALE_LABELS[sens]}) → {COLOUR_MEANINGS[colour]}."
+    )
 
-    # Not present at this time window -> always calm / not a problem
-    if present == "no" or loc_intensity == 0:
-        return {
-            "color": "green",
-            "status": "not_a_problem",
-            "is_potential_issue": False,
-            "risk_score": 0.0,
-            "location_intensity": 0,
-            "user_sensitivity": sens,
-            "support_level": support_level,
-            "impact_label": f"Not a problem — calm for {subject}",
-            "yes_no_badge": yes_no_badge,
-            "optional_zone": False,
-            "comparison_note": "Sensory variable is not active during this time window.",
-        }
-
-    # User rated this sense 1/3 (Low / No issue) -> not a problem for them specifically
-    if sens == 1:
-        return {
-            "color": "green",
-            "status": "not_a_problem",
-            "is_potential_issue": False,
-            "risk_score": round(loc_intensity * 0.5, 2),
-            "location_intensity": int(loc_intensity),
-            "user_sensitivity": sens,
-            "support_level": support_level,
-            "impact_label": f"Not a problem for {subject}",
-            "yes_no_badge": yes_no_badge,
-            "optional_zone": False,
-            "comparison_note": (
-                f"Location intensity {loc_intensity}/3, rated 1/3 (no issue) in {subject}'s preferences."
-            ),
-        }
-
-    # Compare user sensitivity (2-3) x location intensity (1-3) x Autism support multiplier
-    risk_score = round(sens * int(loc_intensity) * multiplier, 2)
-    is_issue = risk_score >= ISSUE_RISK_THRESHOLD
-    is_opt = bool(fact.get("optional_zone", False))
-
-    if is_issue:
-        label = (
-            f"Optional issue for {subject}"
-            if is_opt
-            else f"Potential issue for {subject}"
-        )
-        return {
-            "color": "red",
-            "status": "potential_issue",
-            "is_potential_issue": True,
-            "risk_score": risk_score,
-            "location_intensity": int(loc_intensity),
-            "user_sensitivity": sens,
-            "support_level": support_level,
-            "impact_label": label,
-            "yes_no_badge": yes_no_badge,
-            "optional_zone": is_opt,
-            "comparison_note": (
-                f"Location intensity {loc_intensity}/3 × sensitivity {sens}/3 "
-                f"({SUPPORT_LABELS[support_level]}) → risk {risk_score} (≥ {ISSUE_RISK_THRESHOLD})."
-            ),
-        }
+    if colour == "red":
+        label = f"Optional issue for {subject}" if is_opt else f"Potential issue for {subject}"
+        status = "potential_issue"
+    elif colour == "amber":
+        label = f"Manageable with support for {subject}"
+        status = "manageable_with_support"
+    elif intensity == 0:
+        label = f"Not a problem — calm for {subject}"
+        status = "not_a_problem"
+    else:
+        label = f"Not a problem for {subject}"
+        status = "not_a_problem"
 
     return {
-        "color": "green",
-        "status": "not_a_problem",
-        "is_potential_issue": False,
-        "risk_score": risk_score,
-        "location_intensity": int(loc_intensity),
+        "color": colour,
+        "status": status,
+        "is_potential_issue": colour == "red",
+        "grid_cell": f"{sens}x{intensity}",
+        "location_intensity": intensity,
         "user_sensitivity": sens,
         "support_level": support_level,
-        "impact_label": f"Manageable for {subject}",
+        "impact_label": label,
         "yes_no_badge": yes_no_badge,
-        "optional_zone": False,
-        "comparison_note": (
-            f"Location intensity {loc_intensity}/3 × sensitivity {sens}/3 "
-            f"({SUPPORT_LABELS[support_level]}) → risk {risk_score} (< {ISSUE_RISK_THRESHOLD})."
-        ),
+        "optional_zone": is_opt,
+        "comparison_note": cell_note,
     }
 
 
@@ -353,12 +332,12 @@ def score_venue(
             }
         )
 
-    def _sort_key(item: dict[str, Any]) -> tuple[int, int, float, str]:
+    def _sort_key(item: dict[str, Any]) -> tuple[int, int, int, str]:
         color = item["impact"]["color"]
         opt = 1 if item["impact"].get("optional_zone") else 0
-        priority = {"red": 0, "green": 1, "grey": 2}.get(color, 3)
-        risk = -(item["impact"].get("risk_score") or 0.0)
-        return (priority, opt, risk, item["sense_id"])
+        priority = {"red": 0, "amber": 1, "green": 2, "grey": 3}.get(color, 4)
+        sens = -(item["impact"].get("user_sensitivity") or 0)
+        return (priority, opt, sens, item["sense_id"])
 
     scored_facts.sort(key=_sort_key)
 
@@ -374,25 +353,14 @@ def score_venue(
         if f["impact"]["color"] == "red" and f["impact"].get("optional_zone")
     )
     red_total_count = red_core_count + red_optional_count
+    amber_count = sum(1 for f in scored_facts if f["impact"]["color"] == "amber")
     unknown_count = sum(1 for f in scored_facts if f["impact"]["color"] == "grey")
 
     verified_count = sum(1 for f in scored_facts if f.get("tier") == "verified")
     reported_count = sum(1 for f in scored_facts if f.get("tier") == "reported")
     ai_estimate_count = sum(1 for f in scored_facts if f.get("tier") == "ai_estimate")
 
-    cumulative_risk = round(
-        sum(
-            (f["impact"]["risk_score"] or 0.0)
-            for f in scored_facts
-            if f["impact"]["color"] == "red" and not f["impact"].get("optional_zone")
-        ),
-        2,
-    )
-
     subject = "you" if prefs["mode"] == "self" else prefs["name"]
-    # High sensory support lowers the core-issue threshold to reflect sensory-bucket stacking
-    high_load_core_cutoff = 2 if prefs["support_level"] == "high" else 3
-
     if unknown_count >= max(3, len(scored_facts) // 2) and verified_count == 0:
         overall = {
             "level": "mostly_unconfirmed",
@@ -403,7 +371,7 @@ def score_venue(
                 "below and confirm key items before going."
             ),
         }
-    elif red_core_count >= high_load_core_cutoff:
+    elif red_core_count >= VENUE_RED_CORE_CUTOFF:
         overall = {
             "level": "likely_too_much",
             "color": "red",
@@ -413,14 +381,15 @@ def score_venue(
                 f"(Autism · {prefs['support_label']}). Switch to Morning or plan a short escape-ready visit."
             ),
         }
-    elif red_core_count >= 1 or red_optional_count >= 1:
+    elif red_total_count >= 1 or amber_count >= 1:
         overall = {
             "level": "manageable_with_plan",
             "color": "green",
             "headline": f"Good fit for {subject} in the {tw} with a simple plan",
             "detail": (
                 f"{green_count} sensory variables are not a problem in the {tw}. "
-                f"{red_total_count} potential issue(s) can be paced early, timed around, or skipped."
+                f"{red_total_count} potential issue(s) and {amber_count} manageable-with-support "
+                "item(s) can be paced early, timed around, or skipped."
             ),
         }
     else:
@@ -442,15 +411,14 @@ def score_venue(
             "condition": prefs["condition"],
             "support_level": prefs["support_level"],
             "support_label": prefs["support_label"],
-            "support_multiplier": prefs["support_multiplier"],
-            "risk_threshold": ISSUE_RISK_THRESHOLD,
-            "cumulative_core_risk": cumulative_risk,
+            "venue_red_core_cutoff": VENUE_RED_CORE_CUTOFF,
         },
         "overall": overall,
         "counts": {
             "total": len(scored_facts),
             "green": green_count,
             "red": red_total_count,
+            "amber": amber_count,
             "red_core": red_core_count,
             "red_optional": red_optional_count,
             "unknown": unknown_count,
