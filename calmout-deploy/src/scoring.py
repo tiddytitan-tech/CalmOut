@@ -45,10 +45,10 @@ COLOUR_GRID: dict[int, tuple[str, str, str, str]] = {
     5: ("green", "amber", "red", "red"),
 }
 COLOUR_MEANINGS: dict[str, str] = {
-    "green": "Not a problem",
-    "amber": "Manageable with support",
-    "red": "Potential issue",
-    "grey": "Not confirmed",
+    "green": "All good",
+    "amber": "Easy with support",
+    "red": "Plan ahead",
+    "grey": "Still checking",
 }
 SCALE_LABELS: dict[int, str] = {
     1: "Doesn't bother them",
@@ -329,16 +329,16 @@ def compare_sensory_variable(
     )
 
     if colour == "red":
-        label = f"Optional issue for {subject}" if is_opt else f"Potential issue for {subject}"
+        label = f"Optional · plan ahead for {subject}" if is_opt else f"Plan ahead for {subject}"
         status = "potential_issue"
     elif colour == "amber":
-        label = f"Manageable with support for {subject}"
+        label = f"Easy with support for {subject}"
         status = "manageable_with_support"
     elif intensity == 0:
-        label = f"Not a problem — calm for {subject}"
+        label = f"All good · calm for {subject}"
         status = "not_a_problem"
     else:
-        label = f"Not a problem for {subject}"
+        label = f"All good for {subject}"
         status = "not_a_problem"
 
     return {

@@ -158,7 +158,8 @@ def _build_offline_grounded_roadmap(
         if z_id == "gbtb_flower_dome":
             prep_action = "Light hoodie ready · no ear defenders needed yet."
             what_to_expect = "Bright, cool 23–25°C dome with wide calm paths."
-            timing_hint = "9–10 AM"
+            # The quiet 9–10 AM slot only applies to a morning visit
+            timing_hint = "9–10 AM" if time_window == "morning" else ""
         elif z_id == "gbtb_cloud_forest":
             prep_action = f"Put on {primary_helper.lower()} & hoodie before doors open."
             what_to_expect = "Waterfall rush, dinosaur roars, mist every even hour."
@@ -220,7 +221,7 @@ def _build_offline_grounded_roadmap(
     ]
 
     return {
-        "headline": f"Free & Easy {time_window} plan at {venue['name']}",
+        "headline": f"Visit guide: {venue['name']}, {time_window}",
         "conflict_resolution": conflict_text,
         "prep_checklist": prep,
         "steps": steps,

@@ -51,7 +51,7 @@ class TestSupportShapesPlan(unittest.TestCase):
         step = self._zone_step(plan, "gbtb_supertree_grove")
         self.assertIsNotNone(step)
         self.assertFalse(step["optional"])
-        self.assertIn("Manageable with support", step["support_tip"])
+        self.assertIn("Easy with support", step["support_tip"])
         self.assertEqual(plan["support_plan"]["breaks_added"], 0)
 
     def test_steady_marks_amber_optional_and_adds_a_break(self) -> None:

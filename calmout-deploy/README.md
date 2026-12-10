@@ -84,9 +84,10 @@ Every sensory item is coloured by **looking up one cell in a fixed grid**. No fo
 | **4** 😟 Often too much | 🟢 | 🟠 | 🔴 | 🔴 |
 | **5** 😣 Always too much | 🟢 | 🟠 | 🔴 | 🔴 |
 
-- 🟢 **Not a problem** · 🟠 **Manageable with support** · 🔴 **Potential issue** · ⚪ **Not confirmed**
-- If the place level is **not confirmed**, the item is always ⚪ grey. CalmOut never guesses it.
-- Tap any item in the app and open **"How this colour was decided"** to see this grid with its cell highlighted.
+- 🟢 **All good** · 🟠 **Easy with support** · 🔴 **Plan ahead** · ⚪ **Still checking**
+- The app always shows a status as an **icon and a word** (✓ All good, ◐ Easy with support, ⚑ Plan ahead, ⋯ Still checking), never colour alone.
+- If the place level is **not confirmed**, the item is always ⚪ grey ("Still checking"). CalmOut never guesses it.
+- These colours are reserved for status. Purple means **Optional** in the Visit guide. Quiet spots and breaks use a solid green-border card. Everything else in the app is teal, sand or ink.
 - The whole venue shows as **"Likely too much"** when 3 or more non-optional items are red. Amber never counts towards this.
 
 ### The 1–5 scale
@@ -107,7 +108,7 @@ When someone uses the app for themselves, "them" reads as "me". What a person **
 
 ### How support level affects the plan
 
-Support level **never changes colours**. It changes the Free & Easy plan. Each area takes the colour of its worst item.
+Support level **never changes colours**. It changes the Visit guide. Each area takes the colour of its worst item.
 
 | Support level | Amber areas | Red areas |
 |---|---|---|
@@ -115,7 +116,7 @@ Support level **never changes colours**. It changes the Free & Easy plan. Each a
 | **Steady** | Marked optional, with a quiet break added after | Optional, with a quiet break added after |
 | **High** | Left out where possible ("Left out for comfort today") | Left out where possible |
 
-At **High** support, every step shows the nearest quiet spot. If every area would be left out, they all stay in, marked optional. Break steps only point to quiet spots recorded in `data/venues.json`.
+At **High** support, every place shows the nearest quiet spot. If every area would be left out, they all stay in, marked optional. Break steps only point to quiet spots recorded in `data/venues.json`.
 
 ---
 

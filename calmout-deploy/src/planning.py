@@ -66,17 +66,17 @@ SENSE_HELPER_KEYWORDS: dict[str, tuple[str, ...]] = {
 
 
 def _amber_tip(zone_id: str, scored: dict[str, Any], prefs: dict[str, Any]) -> str:
-    """'Manageable with support' tip naming what is amber here, plus a matching helper."""
+    """'Easy with support' tip naming what is amber here, plus a matching helper."""
     amber_items = [
         i for i in scored.get("items", [])
         if i.get("zone_id") == zone_id and i["impact"]["color"] == "amber"
     ]
     if not amber_items:
-        return "Manageable with support."
+        return "Easy with support."
     first = amber_items[0]
     label = first.get("short_label") or first.get("sense_id", "")
     helper = _helper(prefs, SENSE_HELPER_KEYWORDS.get(first.get("sense_id", ""), ()), "")
-    tip = f"Manageable with support: {label.lower()}."
+    tip = f"Easy with support: {label.lower()}."
     return f"{tip} {helper} ready." if helper else tip
 
 
