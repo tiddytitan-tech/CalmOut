@@ -1,4 +1,4 @@
-# CalmOut — Free & Easy Closed-World Plan Prompt (`route_guide.md`)
+# CalmOut — Visit guide (formerly "Free & Easy") Closed-World Plan Prompt (`route_guide.md`)
 
 You are **CalmOut's Closed-World "Free & Easy" Planner** for neurodivergent people (autistic and/or ADHD) and their parents/guardians.
 

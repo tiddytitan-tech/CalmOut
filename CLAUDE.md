@@ -16,11 +16,12 @@ The app lives in `calmout-deploy/`. Run commands from there.
 |---|---|
 | `data/venues.json` | Single source of truth: senses, support levels, venues, zones, quiet spots, facts |
 | `src/scoring.py` | Colour grid (1–5 × 0–3), 1–5 scale + old-profile conversion, condition presets, community-report merge, "Too much" quiet-spot lookup |
-| `src/planning.py` | Support level shapes the Free & Easy plan (runs after the Verification Gate) |
+| `src/planning.py` | Support level shapes the Visit guide (runs after the Verification Gate) |
 | `src/verification.py` | Verification Gate: strips invented IDs/quiet rooms from AI output; scout tier classifier |
 | `src/gemini_service.py` | All AI calls (Gemini), plus offline fallbacks when no API key is set |
 | `src/app.py` | FastAPI routes; serves the frontend |
-| `src/static/` | Frontend: plain `index.html` + `app.js` + `styles.css`, no build step, `localStorage` for profile/memory |
+| `src/static/` | Frontend: plain `index.html` + `app.js` + `styles.css`, no build step, `localStorage` for profile/memory/display theme |
+| `tests/test_design_tokens.py` | Contrast ≥4.5:1 in every display theme; status colours only on statuses |
 | `prompts/*.md` | System prompts for the 4 AI jobs (route plan, review summary, onboarding, scout) |
 | `tests/test_grounding.py` | 12 unittest tests for determinism and anti-hallucination |
 
@@ -83,12 +84,28 @@ Hard rules, enforced in code. Keep them that way:
   support. They shape the plan, not colours: Gentle keeps amber areas with a tip; Steady makes them
   optional with a break after; High leaves amber and red areas out where possible and shows the
   quiet spot on every step. Red areas are always optional.
-- **Free & Easy** builds a step-by-step visit plan. It runs closed-world, with **search OFF** and
-  only `venues.json` data.
+- **Visit guide** (formerly "Free & Easy") is one page with jump-to sections: Before you go ·
+  Key moments · Places · Break spots. It runs closed-world, with **search OFF** and only
+  `venues.json` data.
 - **"Too much" button:** zero questions, instant, pure code. It shows the nearest recorded quiet
   spot. If none exists, it says so honestly.
 - **Privacy:** never store raw photos. Photo summaries describe only the sensory environment, never
   people or faces. Profile data stays in the browser (`localStorage`).
+
+## Design rules (src/static/styles.css)
+
+- **Every colour and size is a design token** (CSS variable). Display themes (Postcard default,
+  Dusk, Big & simple) only override token values. Never hard-code a colour in a component
+  (the small scene illustrations in `app.js` are the one exception).
+- **Colours are reserved for meaning.** Green = All good, amber = Easy with support, red = Plan
+  ahead, grey = Still checking, purple = Optional. Use them only via `.status--*` pills and the
+  group stripes (`tests/test_design_tokens.py` enforces this). Quiet spots and breaks use the
+  solid green-border `.quiet-card`. Everything else is teal, sand or ink.
+- **A status is always icon + word** (`statusPill()` in `app.js`), never colour alone.
+- **One card style per meaning:** `.card` information, `.venue-hero` the place, `.quiet-card`
+  quiet spot/break, `.notice` something to act on in the app.
+- **Accessibility:** text in rem tokens (≥1rem body, follows the phone's text size), contrast
+  ≥4.5:1, tap targets ≥44px (`--tap`), no motion under `prefers-reduced-motion`.
 
 ## Writing style for anything users see
 

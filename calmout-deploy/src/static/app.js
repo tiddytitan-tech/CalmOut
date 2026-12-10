@@ -1,5 +1,5 @@
 /* CalmOut — Warm, Gentle, Orderly Mobile-App Controller
-   - 3-tab bottom hotbar: Home · Map · Profile (Free & Easy Plan opens seamlessly from Map -> Location)
+   - 3-tab bottom hotbar: Home · Map · Profile (Visit guide opens from Map -> Location)
    - 2-location interactive Singapore map (Gardens by the Bay & Northpoint City)
    - Verified 200-OK pinpointed links + honest caregiver reports + succinct AI reasons
    - Zero-question emergency "Too much" screen using active live location + auto-opened large warm Quiet Card
@@ -22,14 +22,14 @@ const MAP_PLACES = {
     name: "Gardens by the Bay",
     area: "Marina Bay",
     emoji: "🌿",
-    blurb: "Verified sensory data · Morning calm flips to evening shows.",
+    blurb: "Calm mornings in the domes. Light and music shows in the evening.",
   },
   northpoint_city: {
     id: "northpoint_city",
     name: "Northpoint City",
     area: "Yishun",
     emoji: "🏬",
-    blurb: "Honest 'Not confirmed' gaps · Verified Yishun Public Library quiet spot.",
+    blurb: "Busy mall with a quiet public library on Level 4. Some things are still being checked.",
   },
 };
 
@@ -44,26 +44,61 @@ const SCALE_FALLBACK = [
 const SCALE_VERSION = 2;
 const LEGACY_SCALE_CONVERSION = { 1: 1, 2: 3, 3: 5 };
 
-// One-word results shown to users
-const COLOUR_WORDS = {
-  green: "Fine",
-  amber: "Manageable",
-  red: "Watch-out",
-  grey: "Unconfirmed",
+// Statuses: always icon + word, never colour alone. Colours are reserved for these.
+const STATUS_ICON_PATHS = {
+  green: '<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 10.4l2.7 2.7L14.2 7.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  amber: '<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/>',
+  red: '<path d="M5 18V2.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 3h10.5l-2.6 4 2.6 4H5z" fill="currentColor"/>',
+  grey: '<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2.6"/><circle cx="6.5" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="13.5" cy="10" r="1.3" fill="currentColor"/>',
+  optional: '<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 10h8M11 7l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+const STATUS_WORDS = {
+  green: "All good",
+  amber: "Easy with support",
+  red: "Plan ahead",
+  grey: "Still checking",
+  optional: "Optional",
 };
 
-// What each support level does to the Free & Easy plan (colours never change)
+function statusIcon(key) {
+  return `<svg class="status-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${STATUS_ICON_PATHS[key] || STATUS_ICON_PATHS.grey}</svg>`;
+}
+
+/* A status pill: icon + word (+ optional count). */
+function statusPill(key, count) {
+  const k = STATUS_WORDS[key] ? key : "grey";
+  const countTxt = count ? ` · ${count}` : "";
+  return `<span class="status status--${k}">${statusIcon(k)}${STATUS_WORDS[k]}${countTxt}</span>`;
+}
+
+// Display themes: only design-token values change (see styles.css)
+const DISPLAY_STORAGE_KEY = "calmout_display_v1";
+const DISPLAY_OPTIONS = [
+  { id: "postcard", name: "Postcard", sub: "Warm and clear (default)", swatch: "Aa" },
+  { id: "dusk", name: "Dusk", sub: "Dark and dim, easy on the eyes", swatch: "Aa" },
+  { id: "big", name: "Big & simple", sub: "Larger text, fewer pictures", swatch: "Aa" },
+];
+
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}
+
+function scrollBehaviour() {
+  return prefersReducedMotion() ? "auto" : "smooth";
+}
+
+// What each support level does to the Visit guide (colours never change)
 const PLAN_RULE_TEXT = {
-  mild: "Plan: amber areas stay in, with a tip.",
-  moderate: "Plan: amber areas are optional, with extra breaks.",
-  high: "Plan: amber areas are left out where possible; quiet spot on every step.",
+  mild: "Visit guide: “Easy with support” places stay in, with a tip.",
+  moderate: "Visit guide: “Easy with support” places are optional, with extra breaks.",
+  high: "Visit guide: “Easy with support” and “Plan ahead” places are left out where possible. Every place shows its nearest quiet spot.",
 };
 
 const TIER_LABELS = {
   verified: "✓ Verified",
   reported: "👥 Caregiver report",
   ai_estimate: "✨ AI estimate",
-  unknown: "⚪ Not confirmed",
+  unknown: "? Not confirmed",
 };
 
 const state = {
@@ -86,7 +121,6 @@ const state = {
   timeWindow: "morning",
   scored: null,
   roadmapResult: null,
-  activeStepIdx: 0,
   openPrefGroups: new Set(),
   openVenueGroups: new Set(),
   checkinMood: "calm",
@@ -194,11 +228,6 @@ function scaleLabel(val) {
   return state.profile?.mode === "self" ? step.label_self || step.label : step.label;
 }
 
-function scaleTone(val) {
-  const v = Number(val);
-  return v >= 4 ? "red" : v === 3 ? "amber" : "green";
-}
-
 function getConditionLabels(ids) {
   return (ids || ["autism"])
     .map((id) => state.supportedConditions.find((c) => c.id === id)?.label || id)
@@ -276,6 +305,7 @@ async function init() {
     : `Preview mode (add GEMINI_API_KEY in .env)`;
 
   bindEvents();
+  renderDisplayOptions();
   renderCheckinSelect();
   setView("role");
 }
@@ -313,7 +343,7 @@ function setView(viewName) {
     renderCheckinView();
   }
 
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: scrollBehaviour() });
 }
 
 function updateHeaderPill() {
@@ -327,6 +357,21 @@ function bindEvents() {
   });
 
   el("headerProfilePill").addEventListener("click", () => setView("prefs"));
+
+  // Display settings sheet (Aa), reachable from every screen
+  el("displayBtn").addEventListener("click", () => {
+    renderDisplayOptions();
+    el("displayModal").classList.remove("hidden");
+    el("closeDisplayModal").focus();
+  });
+  el("closeDisplayModal").addEventListener("click", () => el("displayModal").classList.add("hidden"));
+  el("displayModal").addEventListener("click", (e) => {
+    if (e.target === el("displayModal")) el("displayModal").classList.add("hidden");
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    ["displayModal", "sourceModal", "tooMuchModal"].forEach((id) => el(id).classList.add("hidden"));
+  });
 
   // 3-tab bottom hotbar
   document.querySelectorAll(".nav-item").forEach((btn) => {
@@ -467,43 +512,32 @@ function bindEvents() {
 
   el("goToPlanBtn").addEventListener("click", openFreeAndEasyPlan);
 
-  // Screen 5: Free & Easy Plan
+  // Screen 5: Visit guide
   el("planBackToCheckBtn").addEventListener("click", () => setView("check"));
   el("rebuildPlanBtn").addEventListener("click", handleBuildRoadmap);
-
-  el("prevStepBtn").addEventListener("click", () => {
-    if (state.activeStepIdx > 0) {
-      state.activeStepIdx -= 1;
-      renderActiveStep();
-    }
-  });
-
-  el("nextStepBtn").addEventListener("click", () => {
-    const total = state.roadmapResult?.roadmap?.steps?.length || 0;
-    if (state.activeStepIdx < total - 1) {
-      state.activeStepIdx += 1;
-      renderActiveStep();
-    } else {
-      setView("checkin");
-    }
+  el("finishVisitBtn").addEventListener("click", () => setView("checkin"));
+  document.querySelectorAll(".jump-link").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      jumpToSection(link.dataset.jump);
+    });
   });
 
   // Screen 6: Check-in & Continuity
   document.querySelectorAll(".mood-tile").forEach((tile) => {
     tile.addEventListener("click", () => {
       state.checkinMood = tile.dataset.mood;
-      document.querySelectorAll(".mood-tile").forEach((t) => t.classList.remove("active"));
-      tile.classList.add("active");
+      document.querySelectorAll(".mood-tile").forEach((t) => {
+        t.classList.toggle("active", t === tile);
+        t.setAttribute("aria-pressed", String(t === tile));
+      });
     });
   });
 
   document.querySelectorAll("#checkinScaleBtns .scale-pill").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.checkinScaleVal = Number(btn.dataset.val);
-      document.querySelectorAll("#checkinScaleBtns .scale-pill").forEach((b) => {
-        b.className = "scale-pill";
-      });
-      btn.classList.add(`active-${state.checkinScaleVal}`);
+      selectOnly(document.querySelectorAll("#checkinScaleBtns .scale-pill"), btn);
     });
   });
 
@@ -517,6 +551,7 @@ function bindEvents() {
         state.checkinMemoryTags.add(tag);
         btn.classList.add("active");
       }
+      btn.setAttribute("aria-pressed", String(btn.classList.contains("active")));
     });
   });
 
@@ -549,9 +584,65 @@ function bindEvents() {
 }
 
 function syncTimeButtons() {
-  document.querySelectorAll(".time-btn").forEach((b) =>
-    b.classList.toggle("active", b.dataset.time === state.timeWindow)
-  );
+  document.querySelectorAll(".time-btn").forEach((b) => {
+    const on = b.dataset.time === state.timeWindow;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+}
+
+/* Mark one button in a set as selected (class + aria-pressed). */
+function selectOnly(buttons, chosen) {
+  buttons.forEach((b) => {
+    const on = b === chosen;
+    b.classList.toggle("is-selected", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+}
+
+/* ==================== DISPLAY SETTING ==================== */
+function getDisplay() {
+  try {
+    const t = localStorage.getItem(DISPLAY_STORAGE_KEY);
+    return DISPLAY_OPTIONS.some((o) => o.id === t) ? t : "postcard";
+  } catch {
+    return "postcard";
+  }
+}
+
+function setDisplay(id) {
+  if (id === "postcard") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = id;
+  try {
+    localStorage.setItem(DISPLAY_STORAGE_KEY, id);
+  } catch {
+    // ignore
+  }
+  renderDisplayOptions();
+}
+
+function renderDisplayOptions() {
+  const current = getDisplay();
+  document.querySelectorAll("[data-display-options]").forEach((box) => {
+    box.innerHTML = DISPLAY_OPTIONS.map(
+      (o) => `
+      <button type="button" class="display-opt" role="radio" aria-checked="${o.id === current}" data-display="${o.id}">
+        <span class="display-swatch swatch-${o.id}" aria-hidden="true">${o.swatch}</span>
+        <span class="display-opt-copy">
+          <strong>${escapeHtml(o.name)}</strong>
+          <span class="display-opt-sub">${escapeHtml(o.sub)}</span>
+        </span>
+        ${o.id === current ? '<span class="display-check" aria-hidden="true">✓</span>' : ""}
+      </button>`
+    ).join("");
+    box.querySelectorAll(".display-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.display;
+        setDisplay(id);
+        box.querySelector(`[data-display="${id}"]`)?.focus();
+      });
+    });
+  });
 }
 
 async function openFreeAndEasyPlan() {
@@ -574,16 +665,16 @@ function renderHome() {
   const highCount = Object.values(state.profile.sensitivities || {}).filter((v) => Number(v) >= 4).length;
   const latestTags = state.profile.trip_memory?.[0]?.tags || [];
   const memChip = latestTags.length
-    ? `<span class="group-badge badge-amber">🧠 Learned: ${escapeHtml(latestTags[0])}</span>`
-    : `<span class="group-badge badge-amber">${highCount} often/always too much</span>`;
+    ? `<span class="chip">Remembered: ${escapeHtml(latestTags[0])}</span>`
+    : `<span class="chip">${highCount} often or always too much</span>`;
   el("homeProfileChips").innerHTML = `
-    <span class="group-badge badge-green">${escapeHtml(getConditionLabels(state.profile.conditions))} · ${escapeHtml(lvl.label)}</span>
+    <span class="chip">${escapeHtml(getConditionLabels(state.profile.conditions))} · ${escapeHtml(lvl.label)}</span>
     ${memChip}
   `;
 
   const tripsEl = el("recentTripsList");
   if (!state.trips.length) {
-    tripsEl.innerHTML = `<div class="trip-empty">No saved outings yet — finish a Free &amp; Easy plan to log it here.</div>`;
+    tripsEl.innerHTML = `<div class="trip-empty">No saved outings yet. Finish a visit guide to save one here.</div>`;
     return;
   }
 
@@ -597,9 +688,7 @@ function renderHome() {
           <strong>${escapeHtml(t.venueName)}</strong>
           <span class="group-sub">${escapeHtml(t.timeWindow)} · ${escapeHtml(t.note || "Saved")}</span>
         </div>
-        <span class="group-badge ${t.mood === "calm" ? "badge-green" : t.mood === "tough" ? "badge-red" : "badge-amber"}">
-          ${moodIcons[t.mood] || "😌 Calm"}
-        </span>
+        <span class="chip">${moodIcons[t.mood] || "😌 Calm"}</span>
       </div>
     `
     )
@@ -644,7 +733,7 @@ function renderPreferencesPage() {
     const keptCount = Object.keys(state.profile.user_overrides || {}).length;
     draftBar.innerHTML = `
       <div>
-        <strong>📝 Draft from ${escapeHtml(draft.conditions_label)} presets</strong>
+        <strong>Draft from ${escapeHtml(draft.conditions_label)} presets</strong>
         <span class="group-sub">Starting values only (2–4). ${keptCount ? `${keptCount} of your own answer(s) kept.` : ""} Check below, then confirm.</span>
       </div>
       <div class="draft-actions">
@@ -668,7 +757,7 @@ function renderPreferencesPage() {
       const shortName = lvl.id === "mild" ? "Gentle" : lvl.id === "moderate" ? "Steady" : "High";
       const sub = lvl.id === "mild" ? "Mild" : lvl.id === "moderate" ? "Moderate" : "Intensive";
       return `
-        <button type="button" class="support-chip ${currentLvl === lvl.id ? "active" : ""}" data-level="${lvl.id}">
+        <button type="button" class="support-chip ${currentLvl === lvl.id ? "active" : ""}" data-level="${lvl.id}" aria-pressed="${currentLvl === lvl.id}">
           <strong>${shortName}</strong>
           <span>${sub}</span>
         </button>
@@ -691,7 +780,7 @@ function renderPreferencesPage() {
   el("scaleLegend").innerHTML = state.sensitivityScale
     .map(
       (st) =>
-        `<span class="legend-chip tone-${scaleTone(st.value)}"><strong>${st.value}</strong> ${st.emoji} ${escapeHtml(isSelf ? st.label_self || st.label : st.label)}</span>`
+        `<span class="legend-row"><span class="legend-num">${st.value}</span><span aria-hidden="true">${st.emoji}</span> ${escapeHtml(isSelf ? st.label_self || st.label : st.label)}</span>`
     )
     .join("");
 
@@ -699,7 +788,7 @@ function renderPreferencesPage() {
     state.sensitivityScale
       .map(
         (st) =>
-          `<button type="button" class="mini-scale-btn ${cur === st.value ? `active-${st.value}` : ""}" ${attrs} data-val="${st.value}" title="${escapeHtml(scaleLabel(st.value))}" aria-label="${st.value}: ${escapeHtml(scaleLabel(st.value))}">${st.emoji}</button>`
+          `<button type="button" class="mini-scale-btn ${cur === st.value ? "is-selected" : ""}" ${attrs} data-val="${st.value}" aria-pressed="${cur === st.value}" aria-label="${st.value}: ${escapeHtml(scaleLabel(st.value))}"><span class="scale-emoji" aria-hidden="true">${st.emoji}</span>${st.value}</button>`
       )
       .join("");
 
@@ -707,8 +796,7 @@ function renderPreferencesPage() {
     const vals = grp.senses.map((id) => Number(shownValues?.[id] || 1));
     const maxVal = Math.max(...vals);
     const isOpen = state.openPrefGroups.has(grp.id);
-    const badgeCls = `badge-${scaleTone(maxVal)}`;
-    const badgeText = `${maxVal} · ${getScaleStep(maxVal).emoji}`;
+    const badgeText = `Up to ${maxVal} ${getScaleStep(maxVal).emoji}`;
     const subLabels = grp.senses.map((id) => getSenseById(id).short_label).join(", ");
 
     const itemsHtml = isOpen
@@ -741,7 +829,7 @@ function renderPreferencesPage() {
 
     return `
       <div class="group-card ${isOpen ? "open" : ""}">
-        <button type="button" class="group-summary pref-group-toggle" data-group="${grp.id}">
+        <button type="button" class="group-summary pref-group-toggle" data-group="${grp.id}" aria-expanded="${isOpen}">
           <div class="group-left">
             <span class="group-emoji">${grp.emoji}</span>
             <div>
@@ -750,8 +838,8 @@ function renderPreferencesPage() {
             </div>
           </div>
           <div class="group-right">
-            <span class="group-badge ${badgeCls}">${badgeText}</span>
-            <span class="expand-arrow">▾</span>
+            <span class="chip">${badgeText}</span>
+            <span class="expand-arrow" aria-hidden="true">▾</span>
           </div>
         </button>
         ${itemsHtml}
@@ -853,14 +941,14 @@ function renderMapSelection() {
   const place = MAP_PLACES[state.selectedPinId] || MAP_PLACES.gardens_by_the_bay;
   el("mapPinCard").innerHTML = `
     <div>
-      <span class="tier-tag tier-verified">✓ Verified demo location</span>
-      <h3 class="step-card-title" style="margin-top:6px">${place.emoji} ${escapeHtml(place.name)}</h3>
+      <span class="tier-tag">✓ Verified demo location</span>
+      <h3 class="place-title" style="margin-top:8px">${escapeHtml(place.name)}</h3>
       <span class="group-sub">${escapeHtml(place.area)}, Singapore</span>
     </div>
-    <p class="screen-sub">${escapeHtml(place.blurb)}</p>
+    <p class="muted">${escapeHtml(place.blurb)}</p>
     <div class="pin-btn-row">
-      <button id="openPinCheckBtn" class="btn-soft" type="button">Sensory Check</button>
-      <button id="openPinPlanBtn" class="btn-primary-sm" type="button">✨ Free &amp; Easy →</button>
+      <button id="openPinCheckBtn" class="btn-soft" type="button">Sensory check</button>
+      <button id="openPinPlanBtn" class="btn-primary" type="button">Visit guide →</button>
     </div>
   `;
 
@@ -887,17 +975,19 @@ function renderMiniVenueSwitch() {
       (v) => `
       <button
         type="button"
-        class="mini-v-btn ${v.id === state.selectedVenueId ? "active" : ""}"
+        class="choice-chip"
         data-venue="${v.id}"
+        aria-pressed="${v.id === state.selectedVenueId}"
+        aria-label="${escapeHtml(v.name)}"
       >
-        ${v.id === "gardens_by_the_bay" ? "🌿 GBTB" : "🏬 Northpoint"}
+        ${v.id === "gardens_by_the_bay" ? "Gardens" : "Northpoint"}
       </button>
     `
     )
     .join("");
 
   el("venueTabs")
-    .querySelectorAll(".mini-v-btn")
+    .querySelectorAll(".choice-chip")
     .forEach((btn) => {
       btn.addEventListener("click", async () => {
         state.selectedVenueId = btn.dataset.venue;
@@ -917,7 +1007,6 @@ async function refreshScore() {
 
   el("venueTitle").textContent = venue.name;
   el("venueArea").textContent = venue.area;
-  el("venueHeroCard").className = `venue-hero tone-${state.timeWindow}`;
 
   const res = await fetch("/api/score", {
     method: "POST",
@@ -957,8 +1046,7 @@ function renderScoredGroups() {
   const s = state.scored;
   if (!s) return;
 
-  el("overallBanner").className = `readiness-pill ready-${s.overall.color}`;
-  el("overallDot").className = `dot dot-${s.overall.color}`;
+  el("overallStatus").innerHTML = statusPill(s.overall.color);
   el("overallHeadline").textContent = s.overall.headline;
 
   // Things they love at this place: one quiet line in the venue card
@@ -966,7 +1054,7 @@ function renderScoredGroups() {
   const likesEl = el("venueLikes");
   if (likes.length) {
     likesEl.innerHTML = likes
-      .map((l) => `<span class="like-chip">♡ ${escapeHtml(l.love)} <span class="like-where">· ${escapeHtml(l.zone)}</span></span>`)
+      .map((l) => `<span class="like-chip"><span aria-hidden="true">♡</span> ${escapeHtml(l.love)} <span class="like-where">· ${escapeHtml(l.zone)}</span></span>`)
       .join("");
     likesEl.classList.remove("hidden");
   } else {
@@ -982,25 +1070,20 @@ function renderScoredGroups() {
     const greyCount = items.filter((i) => i.impact.color === "grey").length;
     const greenCount = items.filter((i) => i.impact.color === "green").length;
 
+    // The group shows its most important status, with how many items have it
     let groupColor = "green";
-    let badgeCls = "badge-green";
-    let badgeText = "Fine";
-
+    let badge = statusPill("green");
     if (redCount > 0) {
       groupColor = "red";
-      badgeCls = "badge-red";
-      badgeText = `${redCount} watch-out`;
+      badge = statusPill("red", redCount);
     } else if (amberCount > 0) {
       groupColor = "amber";
-      badgeCls = "badge-amber";
-      badgeText = `${amberCount} manageable`;
+      badge = statusPill("amber", amberCount);
     } else if (greyCount > 0 && greenCount === 0) {
       groupColor = "grey";
-      badgeCls = "badge-grey";
-      badgeText = "Not confirmed";
+      badge = statusPill("grey");
     } else if (greyCount > 0) {
-      badgeCls = "badge-grey";
-      badgeText = `${greyCount} unconfirmed`;
+      badge = statusPill("grey", greyCount);
     }
 
     const isOpen = state.openVenueGroups.has(grp.id);
@@ -1011,17 +1094,18 @@ function renderScoredGroups() {
             .map((item) => {
               const globalIdx = s.items.indexOf(item);
               const tier = item.tier || "unknown";
-              const scoreTxt = COLOUR_WORDS[item.impact.color];
+              // "Still checking" already says it isn't confirmed, so the source tag only shows for known items
+              const tierTag = tier !== "unknown" ? `<span class="tier-tag">${TIER_LABELS[tier] || tier}</span>` : "";
               return `
                 <button type="button" class="fact-item-btn" data-item-idx="${globalIdx}">
-                  <div class="fact-item-left">
-                    <span class="dot dot-${item.impact.color}" aria-label="${COLOUR_WORDS[item.impact.color]}"></span>
-                    <div>
-                      <span class="fact-item-title">${escapeHtml(item.short_label)}</span>
-                      <span class="fact-item-meta">${escapeHtml(scoreTxt)}</span>
-                    </div>
-                  </div>
-                  <span class="tier-tag tier-${tier}">${TIER_LABELS[tier] || tier}</span>
+                  <span class="fact-item-main">
+                    <span class="fact-item-title">${escapeHtml(item.short_label)}</span>
+                    ${statusPill(item.impact.color)}
+                  </span>
+                  <span class="fact-item-side">
+                    ${tierTag}
+                    <span class="item-chevron" aria-hidden="true">›</span>
+                  </span>
                 </button>
               `;
             })
@@ -1032,16 +1116,14 @@ function renderScoredGroups() {
 
     return `
       <div class="group-card group-${groupColor} ${isOpen ? "open" : ""}">
-        <button type="button" class="group-summary venue-group-toggle" data-group="${grp.id}">
+        <button type="button" class="group-summary venue-group-toggle" data-group="${grp.id}" aria-expanded="${isOpen}">
           <div class="group-left">
-            <span class="group-emoji">${grp.emoji}</span>
-            <div>
-              <span class="group-title">${escapeHtml(grp.title)}</span>
-            </div>
+            <span class="group-emoji" aria-hidden="true">${grp.emoji}</span>
+            <span class="group-title">${escapeHtml(grp.title)}</span>
           </div>
           <div class="group-right">
-            <span class="group-badge ${badgeCls}">${badgeText}</span>
-            <span class="expand-arrow">▾</span>
+            ${badge}
+            <span class="expand-arrow" aria-hidden="true">▾</span>
           </div>
         </button>
         ${itemsHtml}
@@ -1072,7 +1154,7 @@ function renderScoredGroups() {
 function openSourceModal(item) {
   const tier = item.tier || "unknown";
   const tierEl = el("sourceModalTier");
-  tierEl.className = `tier-tag tier-${tier}`;
+  tierEl.className = "tier-tag";
   tierEl.textContent = TIER_LABELS[tier] || tier;
   el("sourceModalTitle").textContent = item.short_label;
   state.pendingPhotoBase64 = null;
@@ -1083,11 +1165,11 @@ function openSourceModal(item) {
     sourceHtml = `
       <div class="proof-box">
         <div><strong>Official source:</strong> ${escapeHtml(item.source_title || "Official page")}</div>
-        ${item.where_to_look ? `<div style="margin-top:3px;color:#526059">${escapeHtml(item.where_to_look)}</div>` : ""}
-        <div style="margin-top:4px;font-size:0.74rem;color:#6c645c">Checked ${escapeHtml(item.verified_date || "2026-12-05")}</div>
+        ${item.where_to_look ? `<div class="muted">${escapeHtml(item.where_to_look)}</div>` : ""}
+        <div class="muted">Checked ${escapeHtml(item.verified_date || "2026-12-05")}</div>
         ${
           item.source_url
-            ? `<div style="margin-top:7px"><a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">Source ↗</a></div>`
+            ? `<a class="cited-link" href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`
             : ""
         }
       </div>
@@ -1102,10 +1184,10 @@ function openSourceModal(item) {
     sourceHtml = `
       <div class="proof-box">
         <div><strong>${item.is_user_contributed ? "✨ AI-summarised community report:" : "Caregiver visit notes:"}</strong></div>
-        <div style="margin-top:4px">${escapeHtml(item.reported_summary || "Shared by families who visited.")}</div>
+        <div>${escapeHtml(item.reported_summary || "Shared by families who visited.")}</div>
         ${bulletsHtml}
         ${photoHtml}
-        <div style="margin-top:6px;font-size:0.74rem;color:#6c645c">Logged ${escapeHtml(item.verified_date || "2026-12-05")}</div>
+        <div class="muted">Logged ${escapeHtml(item.verified_date || "2026-12-05")}</div>
       </div>
     `;
   } else if (tier === "ai_estimate") {
@@ -1133,9 +1215,9 @@ function openSourceModal(item) {
       ? `<div class="photo-ai-note">📷 Photo summary: ${escapeHtml(cn.photo_summary)}</div>`
       : "";
     communityNoteHtml = `
-      <div class="proof-box" style="background:#fdf9f2;border:1px solid #f3ccb8">
+      <div class="proof-box">
         <div><strong>👥 Community review added:</strong></div>
-        <div style="margin-top:4px">${escapeHtml(cn.short_summary || "")}</div>
+        <div>${escapeHtml(cn.short_summary || "")}</div>
         ${cnBullets}
         ${cnPhoto}
       </div>
@@ -1144,29 +1226,31 @@ function openSourceModal(item) {
 
   // Review form available on ALL sensory variables (open by default on Not Confirmed; collapsible on others)
   const reviewFormInner = `
-    <div class="review-form-box" style="${tier !== "unknown" ? "margin-top:8px" : ""}">
-      <strong style="font-size:0.86rem">Share a quick review to help other families</strong>
-      <div class="scale-btn-row" id="reviewLevelBtns" style="margin-top:0;grid-template-columns:repeat(3,1fr)">
-        <button type="button" class="scale-pill" data-present="no" data-int="0">🟢 Calm</button>
-        <button type="button" class="scale-pill active-2" data-present="yes" data-int="2">🟡 Moderate</button>
-        <button type="button" class="scale-pill" data-present="yes" data-int="3">🔴 Intense</button>
+    <div class="review-form-box">
+      <strong>Share a quick review to help other families</strong>
+      <span class="muted" id="reviewLevelLabel">How strong was it when you visited?</span>
+      <div class="scale-btn-row" id="reviewLevelBtns" role="group" aria-labelledby="reviewLevelLabel">
+        <button type="button" class="scale-pill" data-present="no" data-int="0" aria-pressed="false">None</button>
+        <button type="button" class="scale-pill is-selected" data-present="yes" data-int="2" aria-pressed="true">Some</button>
+        <button type="button" class="scale-pill" data-present="yes" data-int="3" aria-pressed="false">A lot</button>
       </div>
+      <label class="visually-hidden" for="reviewNoteInput">Short note</label>
       <textarea
         id="reviewNoteInput"
         class="review-textarea"
         rows="2"
-        placeholder="Short note (AI makes it succinct for easy reading)"
+        placeholder="Short note (AI makes it short and easy to read)"
       ></textarea>
       <div class="photo-upload-row">
         <label class="photo-pick-label" for="reviewPhotoInput">📷 Add photo</label>
         <input id="reviewPhotoInput" type="file" accept="image/*" class="hidden" />
         <img id="reviewPhotoPreview" class="photo-thumb hidden" alt="Selected venue photo preview" />
-        <span class="group-sub" style="flex:1">AI describes lighting/crowds only · Photo not stored</span>
+        <span class="muted" style="flex:1">AI describes lighting and crowds only. Photo not stored.</span>
       </div>
       <button id="submitReviewBtn" class="btn-primary-full" type="button">
         ✨ Summarise &amp; Share Review
       </button>
-      <p id="reviewStatusMsg" class="soft-hint" style="margin:0"></p>
+      <p id="reviewStatusMsg" class="muted" role="status"></p>
     </div>
   `;
 
@@ -1174,17 +1258,15 @@ function openSourceModal(item) {
     tier === "unknown"
       ? reviewFormInner
       : `
-        <details class="quiet-disclosure" style="margin-top:10px">
+        <details class="quiet-disclosure">
           <summary>💬 ${item.community_note ? "Update your community review / photo" : "Add a community review or photo"}</summary>
           ${reviewFormInner}
         </details>
       `;
 
   el("sourceModalBody").innerHTML = `
-    <p style="margin:0 0 8px">${escapeHtml(item.detail)}</p>
-    <div class="proof-box impact-box impact-${item.impact.color}">
-      <strong><span class="dot dot-${item.impact.color}"></span> ${COLOUR_WORDS[item.impact.color]}</strong>
-    </div>
+    <div>${statusPill(item.impact.color)}</div>
+    <p>${escapeHtml(item.detail)}</p>
     ${sourceHtml}
     ${communityNoteHtml}
     ${reviewSectionHtml}
@@ -1192,6 +1274,7 @@ function openSourceModal(item) {
 
   bindReviewFormEvents(item);
   el("sourceModal").classList.remove("hidden");
+  el("closeSourceModal").focus();
 }
 
 function bindReviewFormEvents(item) {
@@ -1204,11 +1287,7 @@ function bindReviewFormEvents(item) {
       btn.addEventListener("click", () => {
         chosenPresent = btn.dataset.present;
         chosenIntensity = Number(btn.dataset.int);
-        el("reviewLevelBtns")
-          .querySelectorAll(".scale-pill")
-          .forEach((b) => (b.className = "scale-pill"));
-        const cls = chosenIntensity === 0 ? "active-1" : chosenIntensity === 2 ? "active-2" : "active-3";
-        btn.classList.add(cls);
+        selectOnly(el("reviewLevelBtns").querySelectorAll(".scale-pill"), btn);
       });
     });
 
@@ -1229,7 +1308,7 @@ function bindReviewFormEvents(item) {
   el("submitReviewBtn")?.addEventListener("click", async () => {
     const note = (el("reviewNoteInput")?.value || "").trim();
     const status = el("reviewStatusMsg");
-    status.textContent = "✨ Summarising with Gemini 4 Neon…";
+    status.textContent = "Summarising…";
 
     try {
       const venue = getCurrentVenue();
@@ -1368,7 +1447,6 @@ function shorten(text, maxLen = 88) {
 
 function clearRoadmap() {
   state.roadmapResult = null;
-  state.activeStepIdx = 0;
   el("roadmapContent").classList.add("hidden");
 }
 
@@ -1399,7 +1477,6 @@ async function handleBuildRoadmap() {
     });
     if (!res.ok) throw new Error(`Server returned ${res.status}`);
     state.roadmapResult = await res.json();
-    state.activeStepIdx = 0;
     renderRoadmap();
   } catch (err) {
     alert(`Could not build plan: ${err.message}`);
@@ -1408,122 +1485,211 @@ async function handleBuildRoadmap() {
   }
 }
 
+/* ==================== VISIT GUIDE ====================
+   One page with four sections and a sticky jump bar (no tabs, no Back/Next):
+   Before you go · Key moments · Places · Break spots. */
+const GUIDE_SECTIONS = ["guideBefore", "guideMoments", "guidePlaces", "guideBreaks"];
+let guideObserver = null;
+
+function jumpToSection(id) {
+  const target = el(id);
+  if (!target) return;
+  target.scrollIntoView({ behavior: scrollBehaviour(), block: "start" });
+  const heading = target.querySelector("h3");
+  if (heading) {
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
+  setActiveJump(id);
+}
+
+function setActiveJump(id) {
+  document.querySelectorAll(".jump-link").forEach((l) => {
+    if (l.dataset.jump === id) l.setAttribute("aria-current", "true");
+    else l.removeAttribute("aria-current");
+  });
+}
+
+function watchGuideSections() {
+  guideObserver?.disconnect();
+  if (!("IntersectionObserver" in window)) return;
+  guideObserver = new IntersectionObserver(
+    (entries) => {
+      const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible.length) setActiveJump(visible[0].target.id);
+    },
+    { rootMargin: "-200px 0px -55% 0px" }
+  );
+  GUIDE_SECTIONS.forEach((id) => el(id) && guideObserver.observe(el(id)));
+}
+
+/* "5-min cue: 'Next is X...'" -> { when: "5 min before", line: "Next is X..." } */
+function splitCue(text) {
+  const m = String(text || "").match(/^(\d+)-min cue:\s*['"‘“]?(.*?)['"’”]?$/);
+  if (m) return { when: `${m[1]} min before`, line: m[2] };
+  return { when: "", line: String(text || "") };
+}
+
+function zoneNameById(zoneId) {
+  const z = getCurrentVenue()?.zones?.find((x) => x.id === zoneId);
+  return z ? shortZoneName(z.name) : "";
+}
+
+function timeChip(hint) {
+  return /\d/.test(hint || "") ? `<span class="chip"><span aria-hidden="true">🕒</span> ${escapeHtml(hint)}</span>` : "";
+}
+
 function renderRoadmap() {
   const data = state.roadmapResult;
   if (!data) return;
-  const { roadmap } = data;
+  const rm = data.roadmap || {};
+  const steps = rm.steps || [];
+  const sp = rm.support_plan || {};
+  const isSelf = state.profile.mode === "self";
+  const places = steps.filter((s) => s.step_type !== "break");
+  const breaks = steps.filter((s) => s.step_type === "break");
+  if (places[0]?.zone_id) state.activeZoneId = places[0].zone_id;
 
-  if (roadmap.honest_gaps?.length) {
-    el("honestGapsList").innerHTML = roadmap.honest_gaps
-      .map((g) => `<li>${escapeHtml(g)}</li>`)
-      .join("");
-    el("gapsDisclosure").classList.remove("hidden");
-  } else {
-    el("gapsDisclosure").classList.add("hidden");
+  /* ---- Before you go ---- */
+  const rows = [];
+  const bring = (rm.prep_checklist || []).filter(Boolean);
+  if (bring.length) {
+    rows.push(`<li><span class="info-label">Bring</span><span class="pill-wrap">${bring.map((b) => `<span class="chip">${escapeHtml(b)}</span>`).join("")}</span></li>`);
   }
+  const plannedTxt = `${places.length} ${places.length === 1 ? "place" : "places"}${breaks.length ? `, ${breaks.length} planned ${breaks.length === 1 ? "break" : "breaks"}` : ""}`;
+  rows.push(`<li><span class="info-label">Today</span><span>${plannedTxt}</span></li>`);
+  const skipped = sp.skipped_for_comfort || [];
+  if (skipped.length) {
+    rows.push(`<li><span class="info-label">Left out</span><span class="left-out-row">${skipped
+      .map((z) => `<span>${escapeHtml(shortZoneName(z.zone_name))}</span>${statusPill(z.zone_colour)}`)
+      .join("")}<span class="muted">Left out today for comfort. Try another time.</span></span></li>`);
+  }
+  const note = rm.conflict_resolution || "";
+  if (note && !/left out today/i.test(note)) {
+    rows.push(`<li><span class="info-label">Good to know</span><span>${escapeHtml(note)}</span></li>`);
+  }
+  (rm.honest_gaps || []).forEach((g) => {
+    const text = String(g).replace(/:\s*Not confirmed\.?\s*/i, ": ");
+    rows.push(`<li><span class="info-label">${statusPill("grey")}</span><span>${escapeHtml(text)}</span></li>`);
+  });
+  el("guideBeforeBody").innerHTML = `<ul class="info-list">${rows.join("")}</ul>`;
 
-  renderActiveStep();
-  el("roadmapContent").classList.remove("hidden");
-}
-
-function renderActiveStep() {
-  const steps = state.roadmapResult?.roadmap?.steps || [];
-  if (!steps.length) return;
-  const step = steps[state.activeStepIdx];
-
-  // Keep live active zone synced for instant zero-question "Too much" button!
-  if (step.zone_id) state.activeZoneId = step.zone_id;
-
-  // Step chips: number (✓ once passed) + short place name, so it's clear where each step goes
-  el("stepTabs").innerHTML = steps
-    .map((s, i) => {
-      const isActive = i === state.activeStepIdx;
-      const isDone = i < state.activeStepIdx;
-      const label = s.step_type === "break" ? "Break" : shortZoneName(s.zone_name);
+  /* ---- Key moments: every change, in order ---- */
+  let placeNo = 0;
+  el("guideMomentsList").innerHTML = steps
+    .map((s) => {
+      const cue = splitCue(s.transition_warning);
+      const sayLabel = isSelf ? "Remind yourself" : "Say";
+      const cueHtml = cue.line
+        ? `<div class="say-line"><span class="cue-label">${sayLabel}${cue.when ? `, ${escapeHtml(cue.when)}` : ""}</span>${escapeHtml(cue.line)}</div>`
+        : "";
+      if (s.step_type === "break") {
+        const after = zoneNameById(s.zone_id);
+        return `
+          <li class="moment">
+            <span class="moment-num" aria-hidden="true">☕</span>
+            <div class="moment-body">
+              <span class="moment-title">Quiet break${after ? ` after ${escapeHtml(after)}` : ""}</span>
+              <div class="pill-wrap">${timeChip(s.timing_hint) || (s.timing_hint ? `<span class="chip">${escapeHtml(s.timing_hint)}</span>` : "")}</div>
+              ${cueHtml}
+              <span class="muted">Where: ${escapeHtml(s.escape_quiet_spot?.name || "nearest quiet spot")} (see Break spots)</span>
+            </div>
+          </li>`;
+      }
+      const name = shortZoneName(s.zone_name);
+      placeNo += 1;
+      const prep = s.prep_action || `Keep ${(state.profile.helpers?.[0] || "ear defenders").toLowerCase()} handy.`;
       return `
-      <button type="button" class="step-tab ${isActive ? "active" : ""} ${isDone ? "done" : ""} ${s.step_type === "break" ? "tab-break" : ""}" data-idx="${i}" role="tab" aria-selected="${isActive}" aria-label="Step ${i + 1}: ${escapeHtml(label)}">
-        <span class="step-num">${isDone ? "✓" : s.step_type === "break" ? "☕" : i + 1}</span>
-        <span class="step-name">${escapeHtml(label)}</span>
-      </button>
-    `;
+        <li class="moment">
+          <span class="moment-num" aria-hidden="true">${placeNo}</span>
+          <div class="moment-body">
+            <span class="moment-title">${placeNo === 1 ? "Arriving at" : "Before"} ${escapeHtml(name)}</span>
+            ${timeChip(s.timing_hint) ? `<div class="pill-wrap">${timeChip(s.timing_hint)}</div>` : ""}
+            ${cueHtml}
+            <div><span class="cue-label">Have ready</span>${escapeHtml(prep)}</div>
+            ${s.support_tip ? `<div><span class="cue-label">Tip</span>${escapeHtml(s.support_tip)}</div>` : ""}
+          </div>
+        </li>`;
     })
     .join("");
-  el("stepTabs").querySelector(".step-tab.active")?.scrollIntoView({ block: "nearest", inline: "center" });
 
-  el("stepTabs")
-    .querySelectorAll(".step-tab")
-    .forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activeStepIdx = Number(btn.dataset.idx);
-        renderActiveStep();
-      });
-    });
-
-  const isBreak = step.step_type === "break";
-  const sceneSvg = getCalmingSceneSvg(isBreak ? "quiet_break" : step.zone_id, state.timeWindow);
-  const colourPill =
-    !isBreak && step.zone_colour
-      ? `<span class="zone-colour-pill tone-${step.zone_colour}"><span class="dot dot-${step.zone_colour}"></span> ${escapeHtml(COLOUR_WORDS[step.zone_colour])}</span>`
-      : "";
-  const optionalPill = step.optional ? `<span class="zone-colour-pill tone-optional">Optional</span>` : "";
-  const tipRow = step.support_tip
-    ? `<div class="visual-row row-tip"><span class="visual-row-ico" aria-hidden="true">💡</span><span>${escapeHtml(step.support_tip)}</span></div>`
-    : "";
-  const prepText =
-    step.prep_action ||
-    `Keep ${(state.profile.helpers?.[0] || "ear defenders").toLowerCase()} handy.`;
-
-  // Only link verified sources with real working URLs
-  const citedHtml = (step.cited_sources || [])
-    .filter((src) => src.tier === "verified" && src.source_url)
-    .slice(0, 2)
-    .map(
-      (src) =>
-        `<a class="cited-link" href="${escapeHtml(src.source_url)}" target="_blank" rel="noopener noreferrer">✓ ${escapeHtml(src.short_label)} ↗</a>`
-    )
+  /* ---- Places ---- */
+  el("guidePlacesList").innerHTML = places
+    .map((s, i) => {
+      const scene = getCalmingSceneSvg(s.zone_id, state.timeWindow);
+      const pills = [
+        s.zone_colour ? statusPill(s.zone_colour) : "",
+        s.optional ? statusPill("optional") : "",
+        timeChip(s.timing_hint),
+      ].join("");
+      const quiet = s.escape_quiet_spot;
+      const quietHtml = quiet
+        ? `<div class="quiet-card"><span class="quiet-card-title"><span aria-hidden="true">🌿</span> Nearest quiet spot</span>${escapeHtml(quiet.name)}${quiet.walk_estimate ? ` · ${escapeHtml(quiet.walk_estimate)}` : ""}</div>`
+        : `<div class="quiet-card"><span class="quiet-card-title"><span aria-hidden="true">🌿</span> Nearest quiet spot</span>No quiet room is confirmed here. Step outside or ask staff.</div>`;
+      const cited = (s.cited_sources || [])
+        .filter((src) => src.tier === "verified" && src.source_url)
+        .slice(0, 2)
+        .map((src) => `<a class="cited-link" href="${escapeHtml(src.source_url)}" target="_blank" rel="noopener noreferrer">Source: ${escapeHtml(src.short_label)} ↗</a>`)
+        .join("");
+      return `
+        <article class="place-card" aria-labelledby="place-${i}">
+          <div class="place-scene">${scene}</div>
+          <div class="place-body">
+            <div class="place-head">
+              <span class="place-num" aria-hidden="true">${i + 1}</span>
+              <h4 id="place-${i}" class="place-title">${escapeHtml(s.zone_name)}</h4>
+            </div>
+            <div class="pill-wrap">${pills}</div>
+            ${s.optional ? `<p class="muted">You can skip this one.</p>` : ""}
+            <div><span class="cue-label">What it's like</span>${escapeHtml(s.what_to_expect)}</div>
+            ${quietHtml}
+            ${cited ? `<div class="cited-row">${cited}</div>` : ""}
+          </div>
+        </article>`;
+    })
     .join("");
 
-  el("activeStepCard").innerHTML = `
-    <article class="focus-step-card">
-      <div class="step-scene-wrap">
-        ${sceneSvg}
-        ${/\d/.test(step.timing_hint || "") ? `<span class="scene-time-pill">🕒 ${escapeHtml(step.timing_hint)}</span>` : ""}
-      </div>
+  /* ---- Break spots: each quiet spot once, with any planned break there ---- */
+  const spots = new Map();
+  steps.forEach((s) => {
+    const q = s.escape_quiet_spot;
+    if (!q?.id) return;
+    if (!spots.has(q.id)) spots.set(q.id, { spot: q, near: [], planned: [] });
+    const entry = spots.get(q.id);
+    if (s.step_type === "break") entry.planned.push(s);
+    else {
+      const n = shortZoneName(s.zone_name);
+      if (!entry.near.includes(n)) entry.near.push(n);
+    }
+  });
+  el("guideBreaksList").innerHTML = spots.size
+    ? Array.from(spots.values())
+        .map(({ spot, near, planned }) => {
+          const plannedHtml = planned
+            .map((b) => {
+              const after = zoneNameById(b.zone_id);
+              return `<div><strong>Planned break${after ? ` after ${escapeHtml(after)}` : ""}</strong>${b.timing_hint ? ` · ${escapeHtml(b.timing_hint)}` : ""}</div>`;
+            })
+            .join("");
+          const features = (spot.features || []).slice(0, 3).map((f) => `<span class="chip">${escapeHtml(f)}</span>`).join("");
+          return `
+            <div class="quiet-card">
+              <span class="quiet-card-title"><span aria-hidden="true">🌿</span> ${escapeHtml(spot.name)}</span>
+              ${plannedHtml}
+              ${spot.exact_location ? `<div>${escapeHtml(spot.exact_location)}</div>` : ""}
+              <div>${spot.walk_estimate ? `${escapeHtml(spot.walk_estimate)}` : ""}${near.length ? ` · Near ${escapeHtml(near.join(", "))}` : ""}</div>
+              ${spot.hours ? `<div>Open ${escapeHtml(spot.hours)}</div>` : ""}
+              <div class="pill-wrap" style="margin-top:6px"><span class="tier-tag">${TIER_LABELS[spot.tier] || spot.tier}</span>${features}</div>
+            </div>`;
+        })
+        .join("")
+    : `<div class="card">No quiet spot is recorded for this place yet. Step outside or ask staff.</div>`;
 
-      <div class="step-body-pad">
-        <h3 class="step-card-title">${escapeHtml(step.zone_name)}</h3>
-        ${colourPill || optionalPill ? `<div class="pill-wrap step-pills">${colourPill}${optionalPill}</div>` : ""}
-        ${tipRow}
-
-        <div class="visual-row row-prep">
-          <span class="visual-row-ico" aria-hidden="true">🎧</span>
-          <span><strong>Ready:</strong> ${escapeHtml(shorten(prepText, 78))}</span>
-        </div>
-
-        <div class="visual-row">
-          <span class="visual-row-ico" aria-hidden="true">👀</span>
-          <span>${escapeHtml(shorten(step.what_to_expect, 82))}</span>
-        </div>
-
-        <div class="visual-row row-script">
-          <span class="visual-row-ico" aria-hidden="true">💬</span>
-          <span>${escapeHtml(shorten(step.transition_warning, 82))}</span>
-        </div>
-
-        <div class="step-escape-bar ${step.show_quiet_spot ? "escape-strong" : ""}">
-          <span><strong>🌿 Quiet spot:</strong> ${escapeHtml(step.escape_quiet_spot?.name || "Nearest calm exit")}</span>
-        </div>
-
-        ${citedHtml ? `<div class="cited-row">${citedHtml}</div>` : ""}
-      </div>
-    </article>
-  `;
-
-  const isLast = state.activeStepIdx >= steps.length - 1;
-  el("stepCounter").textContent = `${state.activeStepIdx + 1} / ${steps.length}`;
-  el("prevStepBtn").disabled = state.activeStepIdx === 0;
-  el("nextStepBtn").textContent = isLast ? "Finish → Check-in" : "Next →";
-  el("nextStepBtn").className = isLast ? "btn-primary-sm" : "btn-soft";
+  el("jumpPlacesCount").textContent = places.length;
+  el("jumpBreaksCount").textContent = spots.size || "";
+  el("roadmapContent").classList.remove("hidden");
+  setActiveJump("guideBefore");
+  watchGuideSections();
 }
 
 /* ==================== SCREEN 6: CHECK-IN & CONTINUITY ==================== */
@@ -1545,12 +1711,12 @@ function renderCheckinView() {
 
   state.checkinScaleVal = 0;
   state.checkinMemoryTags.clear();
-  document.querySelectorAll("#checkinTagsGrid .mem-tag-btn").forEach((b) =>
-    b.classList.remove("active")
-  );
-  document.querySelectorAll("#checkinScaleBtns .scale-pill").forEach((b) => {
-    b.className = b.dataset.val === "0" ? "scale-pill active-0" : "scale-pill";
+  document.querySelectorAll("#checkinTagsGrid .mem-tag-btn").forEach((b) => {
+    b.classList.remove("active");
+    b.setAttribute("aria-pressed", "false");
   });
+  const scaleBtns = document.querySelectorAll("#checkinScaleBtns .scale-pill");
+  selectOnly(scaleBtns, Array.from(scaleBtns).find((b) => b.dataset.val === "0"));
 }
 
 function handleSaveCheckin() {
@@ -1565,7 +1731,7 @@ function handleSaveCheckin() {
     updateNote = chosenTags.length ? `${scoreTxt} · ${chosenTags[0]}` : scoreTxt;
   }
 
-  // Persist survey memory right on the profile so the next Free & Easy plan visibly adapts!
+  // Persist survey memory on the profile so the next visit guide adapts
   if (!Array.isArray(state.profile.trip_memory)) state.profile.trip_memory = [];
   state.profile.trip_memory.unshift({
     venue: venue?.name || "Outing",
@@ -1586,7 +1752,7 @@ function handleSaveCheckin() {
   state.trips = state.trips.slice(0, 8);
   saveTrips();
 
-  el("checkinDoneSummary").textContent = `${venue?.name} (${state.timeWindow}) saved! CalmOut remembered "${updateNote}" for your next Free & Easy plan.`;
+  el("checkinDoneSummary").textContent = `${venue?.name} (${state.timeWindow}) is saved. CalmOut will remember "${updateNote}" next time.`;
   el("checkinFormWrap").classList.add("hidden");
   el("checkinDoneWrap").classList.remove("hidden");
 }
@@ -1617,10 +1783,10 @@ function openTooMuchModal(zoneId) {
     `;
   } else {
     el("rescueSpotCard").innerHTML = `
-      <span class="tier-tag tier-${spot.tier}">${TIER_LABELS[spot.tier] || spot.tier}</span>
+      <span class="tier-tag">${TIER_LABELS[spot.tier] || spot.tier}</span>
       <h4 class="quiet-spot-name">${escapeHtml(spot.name)}</h4>
       <p class="quiet-spot-detail"><strong>${escapeHtml(spot.walk_estimate || "Short walk")}</strong> · ${escapeHtml(spot.exact_location)}</p>
-      <p style="margin:4px 0 0;font-size:0.84rem;color:#526059">Open: ${escapeHtml(spot.hours)}</p>
+      <p class="muted">Open: ${escapeHtml(spot.hours)}</p>
     `;
   }
 

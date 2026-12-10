@@ -7,9 +7,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=DM+Serif+Display&family=Karla:wght@400;700&display=swap"
     rel="stylesheet"
   />
+  <script>
+    /* Apply the saved display theme before first paint (no flash) */
+    try {
+      var t = localStorage.getItem("calmout_display_v1");
+      if (t === "dusk" || t === "big") document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -18,13 +25,18 @@
       <!-- App Top Bar -->
       <header class="app-header">
         <button id="brandHomeBtn" class="brand-btn" type="button" aria-label="Go to Home">
-          <span class="brand-icon" aria-hidden="true">🌿</span>
+          <svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true">
+            <circle cx="17" cy="17" r="16" fill="#f2d9a6" />
+            <path d="M9 25c0-9 6-15 16-15 0 10-6 15-16 15z" fill="#1f3a3d" />
+            <path d="M11 23l9-8" stroke="#f2d9a6" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
           <span class="brand-name">CalmOut</span>
         </button>
 
         <div class="header-right">
-          <button id="headerProfilePill" class="mini-profile-pill hidden" type="button">
-            Ethan · Steady
+          <button id="displayBtn" class="header-btn" type="button" aria-label="Display settings">Aa</button>
+          <button id="headerProfilePill" class="header-btn hidden" type="button" aria-label="Open profile">
+            Ethan
           </button>
           <!-- "Too much" is switched off for now (hidden); its code stays for later -->
           <button id="tooMuchBtn" class="too-much-pill hidden" type="button">
@@ -40,7 +52,7 @@
         <!-- ========================================================== -->
         <section id="viewRole" class="screen">
           <div class="welcome-hero">
-            <span class="soft-kicker">Calm outings start here</span>
+            <span class="kicker">Calm outings start here</span>
             <h1 class="screen-title">Who are we planning for?</h1>
             <p class="screen-sub">Know if a place feels right before you go.</p>
           </div>
@@ -65,11 +77,12 @@
             </button>
           </div>
 
+          <span class="kicker">Or try a demo</span>
           <button id="quickEthanDemoBtn" class="demo-shortcut-btn" type="button">
-            ✨ Quick Demo: Ethan at Gardens by the Bay →
+            Ethan at Gardens by the Bay →
           </button>
           <button id="quickMayaDemoBtn" class="demo-shortcut-btn" type="button">
-            ✨ Quick Demo: Maya (Autism + ADHD) →
+            Maya (Autism + ADHD) at Gardens by the Bay →
           </button>
         </section>
 
@@ -80,41 +93,39 @@
           <div class="home-greeting-card">
             <div class="row-between">
               <div>
-                <span class="soft-kicker" id="homeKicker">Welcome back</span>
+                <span class="kicker" id="homeKicker">Welcome back</span>
                 <h2 class="screen-title-sm" id="homeTitle">Ready for a calm outing?</h2>
               </div>
               <span class="home-avatar" id="homeAvatar" aria-hidden="true">🌿</span>
             </div>
-            <div id="homeProfileChips" class="pill-wrap" style="margin-top:10px"></div>
+            <div id="homeProfileChips" class="pill-wrap"></div>
           </div>
 
           <button id="homeExploreMapBtn" class="home-action-card" type="button">
             <div class="action-visual">🗺️</div>
             <div class="action-copy">
               <strong>Explore Singapore Map</strong>
-              <span>Pick a place to check &amp; plan Free &amp; Easy</span>
+              <span>Pick a place to check and plan a visit</span>
             </div>
             <span class="chevron" aria-hidden="true">›</span>
           </button>
 
-          <div class="group-section-head">
-            <span class="field-label" style="margin:0">Quick places</span>
-          </div>
+          <h3 class="section-label">Quick places</h3>
           <div class="quick-place-grid">
             <button class="quick-place-tile" data-venue="gardens_by_the_bay" type="button">
               <span class="qp-emoji">🌿</span>
               <strong>Gardens by the Bay</strong>
-              <span>Morning 🟢 · Evening 🔴</span>
+              <span>Garden domes &amp; shows</span>
             </button>
             <button class="quick-place-tile" data-venue="northpoint_city" type="button">
               <span class="qp-emoji">🏬</span>
               <strong>Northpoint City</strong>
-              <span>Verified NLB library</span>
+              <span>Mall with a library</span>
             </button>
           </div>
 
-          <div class="group-section-head">
-            <span class="field-label" style="margin:0">Recent outings</span>
+          <div class="row-between">
+            <h3 class="section-label">Recent outings</h3>
             <button id="homeSwitchRoleBtn" class="text-btn" type="button">Switch role</button>
           </div>
           <div id="recentTripsList" class="trips-stack"></div>
@@ -126,7 +137,7 @@
         <section id="viewPrefs" class="screen hidden">
           <div class="screen-head">
             <div>
-              <span class="soft-kicker" id="prefsKicker">Profile</span>
+              <span class="kicker" id="prefsKicker">Profile</span>
               <h2 class="screen-title-sm" id="prefsTitle">Ethan's sensory profile</h2>
             </div>
             <button id="resetPresetBtn" class="text-btn" type="button">Reset</button>
@@ -138,10 +149,7 @@
           </div>
 
           <div class="soft-panel">
-            <div class="row-between">
-              <span class="field-label">Accounting for</span>
-              <span class="tiny-pill">Choose one or more</span>
-            </div>
+            <span class="field-label">Accounting for <span class="muted" style="font-weight:400">(choose one or more)</span></span>
             <div id="conditionPills" class="pill-wrap"></div>
             <div id="presetDraftBar" class="draft-bar hidden"></div>
           </div>
@@ -152,14 +160,12 @@
             <p id="supportLevelHint" class="soft-hint"></p>
           </div>
 
-          <div id="scaleNoticeBar" class="draft-bar hidden">
+          <div id="scaleNoticeBar" class="notice hidden">
             <span>We've updated how you rate things (now 1–5). Please check your answers.</span>
             <button id="dismissScaleNoticeBtn" class="text-btn" type="button">OK</button>
           </div>
 
-          <div class="group-section-head">
-            <span class="field-label" style="margin:0">How much does each one bother <span id="scaleWho">them</span>? (1–5)</span>
-          </div>
+          <h3 class="section-label">How much does each one bother <span id="scaleWho">them</span>?</h3>
           <div id="scaleLegend" class="scale-legend"></div>
           <div id="prefsGroupList" class="accordion-stack"></div>
 
@@ -172,11 +178,11 @@
               maxlength="120"
               placeholder="e.g. Dinosaurs, spinning, water play (separate with commas)"
             />
-            <p class="soft-hint" style="margin:4px 0 0">Separate from the 1–5 scale. Used to suggest things they'll enjoy.</p>
+            <p class="soft-hint">Separate from the 1–5 scale. Used to point out things they'll enjoy.</p>
           </div>
 
           <details class="quiet-disclosure">
-            <summary>✨ Or type a sentence to auto-fill</summary>
+            <summary>Or describe it in a sentence to fill this in</summary>
             <div class="disclosure-body">
               <div class="inline-input-row">
                 <input
@@ -191,12 +197,17 @@
             </div>
           </details>
 
+          <div class="soft-panel">
+            <span class="field-label" id="displayPanelLabel">Display</span>
+            <div class="display-options" role="radiogroup" aria-labelledby="displayPanelLabel" data-display-options></div>
+          </div>
+
           <button id="savePrefsBtn" class="btn-primary-full" type="button">
-            Save Preferences ✓
+            Save profile
           </button>
 
-          <div id="prefsSavedBar" class="saved-confirm-bar hidden">
-            <span>✓ Preferences saved!</span>
+          <div id="prefsSavedBar" class="saved-confirm-bar hidden" role="status">
+            <span>✓ Saved</span>
             <button id="prefsGoMapBtn" class="text-btn" type="button">Open Map →</button>
           </div>
         </section>
@@ -207,34 +218,29 @@
         <section id="viewMap" class="screen hidden">
           <div class="screen-head">
             <div>
-              <span class="soft-kicker">Where to next?</span>
+              <span class="kicker">Where to next?</span>
               <h2 class="screen-title-sm">Singapore Map</h2>
             </div>
-            <span class="tiny-pill">Tap a pin</span>
+
           </div>
 
           <div class="sg-map-card" aria-label="Interactive map of Singapore">
             <svg viewBox="0 0 420 265" class="sg-map-svg" role="img" aria-label="Map of Singapore">
-              <rect width="420" height="265" rx="18" fill="#EBF4F4" />
-              <path d="M22 225 Q65 218 108 225 T194 225" fill="none" stroke="#D7EAEA" stroke-width="2" />
-              <path d="M240 240 Q285 234 330 240 T400 240" fill="none" stroke="#D7EAEA" stroke-width="2" />
+              <rect class="map-sea" width="420" height="265" rx="14" />
               <path
                 d="M42,144 C46,112 74,84 114,66 C152,50 198,42 246,52 C288,61 334,76 374,98 C392,108 394,126 378,142 C354,166 312,178 272,188 C236,197 196,204 156,198 C114,191 66,184 46,166 C41,160 40,152 42,144 Z"
-                fill="#E3EFE3"
-                stroke="#C3DEC5"
+                class="map-land"
                 stroke-width="2.5"
               />
               <path
                 d="M180,214 C194,210 212,213 224,221 C212,228 192,227 178,221 Z"
-                fill="#E3EFE3"
-                stroke="#C3DEC5"
+                class="map-land"
                 stroke-width="2"
               />
-              <circle cx="195" cy="112" r="20" fill="#D4E8D5" opacity="0.6" />
-              <path d="M120 128 Q210 116 320 122" fill="none" stroke="#F4DFC8" stroke-width="2.5" stroke-dasharray="5 5" />
-              <path d="M208 66 Q216 125 224 188" fill="none" stroke="#F4DFC8" stroke-width="2.5" stroke-dasharray="5 5" />
-              <text x="195" y="56" font-size="9" fill="#6F8A72" font-weight="700" text-anchor="middle">YISHUN</text>
-              <text x="235" y="206" font-size="9" fill="#6F8A72" font-weight="700" text-anchor="middle">MARINA BAY</text>
+              <path class="map-road" d="M120 128 Q210 116 320 122" stroke-width="3" stroke-dasharray="6 6" />
+              <path class="map-road" d="M208 66 Q216 125 224 188" stroke-width="3" stroke-dasharray="6 6" />
+              <text class="map-label" x="290" y="78" font-size="12" text-anchor="middle">YISHUN</text>
+              <text class="map-label" x="318" y="178" font-size="12" text-anchor="middle">MARINA BAY</text>
             </svg>
 
             <!-- Only the 2 Demo Locations -->
@@ -243,6 +249,7 @@
               style="left: 56%; top: 69%;"
               data-pin="gardens_by_the_bay"
               type="button"
+              aria-label="Gardens by the Bay"
             >
               <span class="pin-dot">🌿</span>
               <span class="pin-label">Gardens by the Bay</span>
@@ -253,14 +260,15 @@
               style="left: 49%; top: 31%;"
               data-pin="northpoint_city"
               type="button"
+              aria-label="Northpoint City"
             >
               <span class="pin-dot">🏬</span>
               <span class="pin-label">Northpoint City</span>
             </button>
           </div>
 
-          <!-- Selected Location Preview Card (Leads directly to Check OR Free & Easy Plan) -->
-          <div id="mapPinCard" class="pin-preview-card"></div>
+          <!-- Selected Location Preview Card (Leads to Sensory check or Visit guide) -->
+          <div id="mapPinCard" class="pin-preview-card" aria-live="polite"></div>
         </section>
 
         <!-- ========================================================== -->
@@ -268,40 +276,37 @@
         <!-- ========================================================== -->
         <section id="viewCheck" class="screen hidden">
           <div class="row-between">
-            <button id="checkBackToMapBtn" class="text-btn" type="button">← Map</button>
-            <div id="venueTabs" class="mini-venue-switch" role="tablist"></div>
+            <button id="checkBackToMapBtn" class="text-btn back-link" type="button">← Map</button>
+            <div id="venueTabs" class="venue-switch" role="group" aria-label="Place"></div>
           </div>
 
-          <div id="venueHeroCard" class="venue-hero tone-morning">
-            <div class="row-between">
-              <div>
-                <h2 id="venueTitle" class="venue-hero-title">Gardens by the Bay</h2>
-                <p id="venueArea" class="venue-hero-sub">Marina Bay, Singapore</p>
-                <p id="venueLikes" class="venue-likes hidden"></p>
-              </div>
-              <span class="instant-badge">⚡ 0ms code</span>
+          <div id="venueHeroCard" class="venue-hero">
+            <div>
+              <h2 id="venueTitle" class="venue-hero-title">Gardens by the Bay</h2>
+              <p id="venueArea" class="venue-hero-sub">Marina Bay, Singapore</p>
+              <p id="venueLikes" class="venue-likes hidden"></p>
             </div>
 
             <div class="time-switch" role="group" aria-label="Time of day">
-              <button class="time-btn active" data-time="morning" type="button">🌅 Morning</button>
-              <button class="time-btn" data-time="afternoon" type="button">☀️ Afternoon</button>
-              <button class="time-btn" data-time="evening" type="button">🌙 Evening</button>
+              <button class="time-btn active" data-time="morning" type="button" aria-pressed="true">Morning</button>
+              <button class="time-btn" data-time="afternoon" type="button" aria-pressed="false">Afternoon</button>
+              <button class="time-btn" data-time="evening" type="button" aria-pressed="false">Evening</button>
             </div>
 
-            <div id="overallBanner" class="readiness-pill ready-green">
-              <span id="overallDot" class="dot dot-green"></span>
+            <div id="overallBanner" class="readiness" aria-live="polite">
+              <span id="overallStatus"></span>
               <strong id="overallHeadline">Good fit in the morning</strong>
             </div>
           </div>
 
-          <div class="group-section-head">
-            <span class="field-label" style="margin:0">Sensory groups</span>
-            <span class="scale-key">Tap to expand</span>
+          <div class="row-between">
+            <h3 class="section-label">What it's like</h3>
+            <span class="muted">Tap a group to open</span>
           </div>
           <div id="venueGroupList" class="accordion-stack"></div>
 
           <button id="goToPlanBtn" class="btn-primary-full" type="button">
-            ✨ Free &amp; Easy Plan →
+            Open visit guide →
           </button>
         </section>
 
@@ -311,39 +316,53 @@
         <section id="viewPlan" class="screen hidden">
           <div class="screen-head">
             <div>
-              <button id="planBackToCheckBtn" class="text-btn" style="padding:0;margin-bottom:3px" type="button">
-                ← Sensory check
-              </button>
-              <h2 class="screen-title-sm">Free &amp; Easy Plan</h2>
+              <button id="planBackToCheckBtn" class="text-btn back-link" type="button">← Sensory check</button>
+              <h2 class="screen-title-sm">Visit guide</h2>
               <span class="group-sub" id="planKicker">Gardens by the Bay · Morning</span>
             </div>
             <button id="rebuildPlanBtn" class="text-btn" type="button">Refresh</button>
           </div>
 
-          <div id="roadmapLoading" class="loading-panel hidden">
+          <div id="roadmapLoading" class="loading-panel hidden" role="status">
             <div class="spinner" aria-hidden="true"></div>
             <div>
-              <strong>Building Free &amp; Easy plan…</strong>
-              <p class="soft-hint" style="margin:2px 0 0">Verified facts only</p>
+              <strong>Making your visit guide…</strong>
+              <p class="muted">Using checked information only</p>
             </div>
           </div>
 
-          <div id="roadmapContent" class="hidden">
-            <div id="stepTabs" class="step-tabs" role="tablist"></div>
+          <div id="roadmapContent" class="guide hidden">
+            <nav class="jump-nav" aria-label="Jump to a section">
+              <a class="jump-link" href="#guideBefore" data-jump="guideBefore">Before you go</a>
+              <a class="jump-link" href="#guideMoments" data-jump="guideMoments">Key moments</a>
+              <a class="jump-link" href="#guidePlaces" data-jump="guidePlaces">Places <span class="jump-count" id="jumpPlacesCount"></span></a>
+              <a class="jump-link" href="#guideBreaks" data-jump="guideBreaks">Break spots <span class="jump-count" id="jumpBreaksCount"></span></a>
+            </nav>
 
-            <!-- Single Clean Visual Step Card -->
-            <div id="activeStepCard"></div>
+            <section id="guideBefore" class="guide-section" aria-labelledby="guideBeforeTitle">
+              <h3 id="guideBeforeTitle" class="guide-section-title">Before you go</h3>
+              <div id="guideBeforeBody" class="card"></div>
+            </section>
 
-            <div class="step-pager">
-              <button id="prevStepBtn" class="btn-soft" type="button">← Back</button>
-              <span id="stepCounter" class="step-counter">1 / 3</span>
-              <button id="nextStepBtn" class="btn-soft" type="button">Next →</button>
-            </div>
+            <section id="guideMoments" class="guide-section" aria-labelledby="guideMomentsTitle">
+              <h3 id="guideMomentsTitle" class="guide-section-title">Key moments</h3>
+              <p class="guide-section-intro">Changes in order, with what to say and have ready.</p>
+              <ol id="guideMomentsList" class="moments"></ol>
+            </section>
 
-            <details id="gapsDisclosure" class="quiet-disclosure hidden">
-              <summary>⚪ Not confirmed yet</summary>
-              <ul id="honestGapsList" class="clean-list"></ul>
-            </details>
+            <section id="guidePlaces" class="guide-section" aria-labelledby="guidePlacesTitle">
+              <h3 id="guidePlacesTitle" class="guide-section-title">Places</h3>
+              <p class="guide-section-intro">In visit order. What each place is like.</p>
+              <div id="guidePlacesList" class="accordion-stack"></div>
+            </section>
+
+            <section id="guideBreaks" class="guide-section" aria-labelledby="guideBreaksTitle">
+              <h3 id="guideBreaksTitle" class="guide-section-title">Break spots</h3>
+              <p class="guide-section-intro">Quiet places to rest. Go any time.</p>
+              <div id="guideBreaksList" class="accordion-stack"></div>
+            </section>
+
+            <button id="finishVisitBtn" class="btn-primary-full" type="button">Finish visit → check-in</button>
           </div>
         </section>
 
@@ -354,7 +373,7 @@
           <div id="checkinFormWrap" class="screen">
             <div class="screen-head">
               <div>
-                <span class="soft-kicker" id="checkinVenueTag">Gardens by the Bay · Morning</span>
+                <span class="kicker" id="checkinVenueTag">Gardens by the Bay · Morning</span>
                 <h2 class="screen-title-sm" id="checkinTitle">How did it feel?</h2>
               </div>
             </div>
@@ -375,7 +394,7 @@
             </div>
 
             <div class="soft-panel">
-              <span class="field-label">Remember for next Free &amp; Easy plan</span>
+              <span class="field-label">Remember for next time</span>
               <div id="checkinTagsGrid" class="pill-wrap">
                 <button type="button" class="mem-tag-btn" data-tag="Ear defenders helped">🎧 Ear defenders helped</button>
                 <button type="button" class="mem-tag-btn" data-tag="Keep stops shorter">⏱ Shorter stops</button>
@@ -389,7 +408,7 @@
               <span class="field-label">Optional: update a sense for next time</span>
               <select id="checkinSenseSelect" class="select-input" aria-label="Sense to update"></select>
               <div class="scale-btn-row" id="checkinScaleBtns">
-                <button type="button" class="scale-pill active-0" data-val="0">Keep same</button>
+                <button type="button" class="scale-pill is-selected" data-val="0" aria-pressed="true">Keep same</button>
                 <button type="button" class="scale-pill" data-val="1">1 · 😄</button>
                 <button type="button" class="scale-pill" data-val="2">2 · 🙂</button>
                 <button type="button" class="scale-pill" data-val="3">3 · 😐</button>
@@ -399,21 +418,21 @@
             </div>
 
             <button id="saveCheckinBtn" class="btn-primary-full" type="button">
-              Finish Outing &amp; Save 🌱
+              Save this outing
             </button>
           </div>
 
           <div id="checkinDoneWrap" class="done-panel hidden">
             <div class="done-badge">🌱</div>
-            <h2 class="screen-title-sm">Outing saved!</h2>
+            <h2 class="screen-title-sm">Outing saved</h2>
             <p id="checkinDoneSummary" class="screen-sub"></p>
 
             <div class="done-actions">
               <button id="donePlanNextBtn" class="btn-primary-full" type="button">
-                🗺️ Explore Map
+                Plan another visit
               </button>
               <button id="doneGoHomeBtn" class="btn-soft-full" type="button">
-                🏠 Back to Home
+                Back to home
               </button>
             </div>
           </div>
@@ -441,6 +460,19 @@
       <span>CalmOut · Planning aid, not medical advice</span>
       <span id="runtimeStatusText">Deterministic code + Gemini 4 Neon</span>
     </footer>
+  </div>
+
+  <!-- Bottom Sheet: Display settings (reachable from every screen) -->
+  <div id="displayModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="displayModalTitle">
+    <div class="bottom-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="displayModalTitle" class="sheet-title">Display</h3>
+        <button id="closeDisplayModal" class="close-circle" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="display-options" role="radiogroup" aria-labelledby="displayModalTitle" data-display-options></div>
+      <p class="muted">Text also follows your phone's text-size setting.</p>
+    </div>
   </div>
 
   <!-- Bottom Sheet: Source & Comparison Proof -->

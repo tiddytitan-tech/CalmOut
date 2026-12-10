@@ -1,6 +1,6 @@
 ---
 name: write-calm-copy
-description: Write or review any user-facing CalmOut text (UI labels, buttons, cards, Free & Easy plan steps, Quiet Card, error messages, AI prompts in prompts/*.md) so it is calm, literal, short and right for autistic users and caregivers. Use whenever adding or changing text people will read in the app.
+description: Write or review any user-facing CalmOut text (UI labels, buttons, cards, Visit guide sections, Quiet Card, error messages, AI prompts in prompts/*.md) so it is calm, literal, short and right for autistic users and caregivers. Use whenever adding or changing text people will read in the app.
 ---
 
 # Calm copy for CalmOut
@@ -28,6 +28,9 @@ Readers may be anxious, overloaded, or reading over someone's shoulder mid-outin
 - **Honest.** Never make something sound more certain than its tier. Unknown items say "Not
   confirmed" plus a next step.
 - **Spelling:** British/Singapore (colour, personalise, centre).
+- **Status words are fixed:** All good · Easy with support · Plan ahead · Still checking ·
+  Optional. Always show them with their icon (`statusPill()`), never as a colour alone, and don't
+  name colours ("amber", "red") in user-facing text.
 
 ## Two voices (the login role decides which)
 - `caregiver`: third person with the person's name, plus a gentle script to say aloud.

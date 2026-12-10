@@ -1,6 +1,6 @@
 # CalmOut
 
-**CalmOut** helps autistic individuals and their parents/guardians know whether a place will feel comfortable or too much **for them specifically**, before they go—and builds a calm, **Free & Easy** step-by-step visit plan grounded strictly in verified sources.
+**CalmOut** helps autistic individuals and their parents/guardians know whether a place will feel comfortable or too much **for them specifically**, before they go—and builds a calm **Visit guide** grounded strictly in verified sources.
 
 > *Planning aid, not medical advice.*
 
@@ -11,7 +11,7 @@
 1. **Role Selection (`Parent / Guardian` or `For me`):** Adapts tone, cues, and emergency support for caregivers vs. independent autistic users.
 2. **Profile & Preferences (`Autism` and/or `ADHD` + Support Level + `1–5` Scale):**
    - Choose **one or more conditions** (Autism, ADHD; Sensory Processing coming soon). Each condition's preset fills in a **draft** the user checks and confirms.
-   - 3 nicely phrased support levels: **Gentle support** *(Mild)*, **Steady support** *(Moderate)*, **High sensory support** *(Intensive)*. They shape the Free & Easy plan, not the colours.
+   - 3 nicely phrased support levels: **Gentle support** *(Mild)*, **Steady support** *(Moderate)*, **High sensory support** *(Intensive)*. They shape the Visit guide, not the colours.
    - 12 sensory variables grouped into **4 expandable categories** (*Sound*, *Lights & Crowds*, *Comfort & Smells*, *Touch & Change*) rated on a `1–5` scale, persisted in `localStorage`. What someone loves or seeks is a separate question.
 3. **Interactive Singapore Map (`Gardens by the Bay` & `Northpoint City`):**
    - **Gardens by the Bay:** Watch **Morning 🟢** flip to **Evening 🔴** in `0ms` pure deterministic code (a fixed colour grid, see [How CalmOut decides colours](#how-calmout-decides-colours)). Tap any item to view pinpointed live official sources (`✓ Verified`), caregiver notes (`👥 Caregiver report`), or succinct `✨ AI estimate` reasons.
@@ -20,13 +20,14 @@
    - Tap any unconfirmed item to share a quick note and optional **photo**.
    - **Gemini 4 Neon** condenses long notes into 2–3 short bullet points and describes **only the sensory environment** in the photo (never faces; raw photos are never saved).
    - Upgrades the item live to `👥 Caregiver report`—while backend code guarantees community reports can **never** overwrite `✓ Verified` official facts.
-5. **Closed-World `Free & Easy` Plan (`Gemini 4 Neon`, Google Search OFF):**
-   - Opens seamlessly from the selected location on the map.
-   - Calming SVG zone illustrations + integrated helper cues (`🎧 Ready`, `👀 Expect`, `💬 Cue`, `🌿 Quiet spot`) citing exact `fact_id`s from `data/venues.json`—checked by our **Verification Gate**.
+5. **Closed-World Visit guide (`Gemini 4 Neon`, Google Search OFF; formerly "Free & Easy"):**
+   - One page with a sticky jump bar: **Before you go** (what to bring, what's left out, what's still being checked) · **Key moments** (each change in order, with what to say and have ready) · **Places** (status, time, what it's like, nearest quiet spot, sources) · **Break spots** (quiet places and planned breaks).
+   - Cites exact `fact_id`s and quiet spots from `data/venues.json`, checked by our **Verification Gate**.
 6. **Zero-Question Emergency `"Too much"` Button:**
    - Reads the active live zone immediately (zero extra questions), shows the nearest verified quiet spot in `0ms`, and **auto-opens a warm, large-print Quiet Card**.
 7. **After-Visit Check-in & Visible Continuity:**
-   - Survey saves mood, optional sensory score adjustments, and *"Remember for next Free & Easy"* tags (`localStorage`)—visibly adapting the **Home** summary and the next **Free & Easy Plan** (`🧠 Adapted from your last survey`).
+   - Survey saves mood, optional sensory score adjustments, and *"Remember for next time"* tags (`localStorage`), adapting the **Home** summary and the next **Visit guide**.
+8. **Display settings (Aa button, every screen):** **Postcard** (default), **Dusk** (dark, dim) and **Big & simple** (larger text, fewer pictures). Text follows the phone's text-size setting, tap targets are at least 44px, and animation stops when the phone asks for reduced motion.
 
 ---
 
@@ -39,13 +40,13 @@ calmout/
 ├── .env.example               # Placeholder only (GEMINI_API_KEY never committed)
 ├── data/venues.json           # Single source of truth (zones, fact_id, nearest_quiet_zone_id)
 ├── prompts/
-│   ├── route_guide.md         # Closed-world Free & Easy planner (Search OFF)
+│   ├── route_guide.md         # Closed-world Visit guide planner (Search OFF)
 │   ├── review_summary.md      # Multimodal photo + text sensory summarizer
 │   ├── onboarding.md          # Plain-English 1-5 preference draft helper (drafts capped at 4)
 │   └── scout.md               # Open-world Search-Grounded scout
 ├── src/
 │   ├── scoring.py             # Colour grid, 1-5 scale, condition presets, quiet-spot lookup
-│   ├── planning.py            # Support level shapes the Free & Easy plan
+│   ├── planning.py            # Support level shapes the Visit guide
 │   ├── verification.py        # Verification Gate + Facility Firewall
 │   ├── gemini_service.py      # Gemini 4 Neon SDK integration
 │   ├── app.py                 # FastAPI backend + static mobile-first UI
@@ -61,14 +62,15 @@ calmout/
 python -m unittest discover -s tests -v
 ```
 
-**55 automated tests** verify:
+**60 automated tests** verify:
 - 2-venue demo scope (`gardens_by_the_bay` and `northpoint_city`) and that only enabled conditions (`autism`, `adhd`) are accepted.
 - Every one of the 20 colour-grid cells, unknown always grey, and support level never changing colours.
 - The 1–5 scale labels, old-profile conversion, and the preset rules (cap at 4, highest per sense, user choice wins).
-- Support level shaping the Free & Easy plan (tips, optional areas, breaks, left-out areas).
+- Support level shaping the Visit guide (tips, optional areas, breaks, left-out areas).
+- Design tokens: text contrast of at least 4.5:1 in all three display themes, status colours used only for statuses, rem-based text and reduced-motion support.
 - Morning 🟢 → Evening 🔴 flip repeatability at Gardens by the Bay.
 - Verification Gate blocking hallucinated `fact_id`s and invented quiet rooms.
-- Community reviews upgrading `unknown` gaps without ever overwriting `verified` facts, and survey continuity memory passing into Free & Easy plans.
+- Community reviews upgrading `unknown` gaps without ever overwriting `verified` facts, and survey continuity memory passing into the Visit guide.
 
 ---
 
