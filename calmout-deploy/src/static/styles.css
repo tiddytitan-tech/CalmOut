@@ -1120,27 +1120,63 @@ h3,
 
 .step-tabs {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   margin: 10px 0;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
 }
 
 .step-tab {
-  flex: 1;
-  border: 1px solid var(--border);
+  flex: 1 0 auto;
+  min-width: 92px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 12px 8px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.step-num {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: var(--panel);
   color: var(--text-soft);
-  font-family: inherit;
-  font-size: 0.8rem;
   font-weight: 800;
-  padding: 8px 6px;
-  border-radius: 11px;
-  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.step-name {
+  white-space: nowrap;
 }
 
 .step-tab.active {
   background: var(--warm-accent);
   border-color: var(--warm-accent);
   color: #ffffff;
+}
+
+.step-tab.active .step-num {
+  background: #ffffff;
+  color: var(--warm-accent);
+}
+
+.step-tab.done .step-num {
+  background: var(--sage-bg);
+  color: var(--sage);
 }
 
 .focus-step-card {
@@ -1870,26 +1906,13 @@ h3,
   align-items: center;
 }
 
-.colour-key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin: 4px 2px 8px;
-  font-size: 0.75rem;
-  color: var(--text-soft);
-}
-
-.colour-key > span,
 .zone-colour-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 
-.colour-key .dot,
-.zone-colour-pill .dot,
-.step-tab .dot,
-.support-plan-bar .dot {
+.zone-colour-pill .dot {
   width: 9px;
   height: 9px;
   display: inline-block;
@@ -1908,70 +1931,6 @@ h3,
 .impact-amber { background: var(--honey-bg); }
 .impact-red { background: var(--coral-bg); }
 .impact-grey { background: var(--sand-bg); }
-
-.grid-disclosure {
-  margin-top: 8px;
-}
-
-.grid-note {
-  margin: 6px 0;
-  font-size: 0.8rem;
-  color: var(--text-soft);
-}
-
-.colour-grid {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 3px;
-  font-size: 0.75rem;
-  text-align: center;
-}
-
-.colour-grid thead th:first-child {
-  width: 34%;
-  text-align: left;
-}
-
-.colour-grid tbody th {
-  text-align: left;
-}
-
-.colour-grid th {
-  font-weight: 700;
-  color: var(--text-soft);
-  white-space: nowrap;
-}
-
-.colour-grid td {
-  height: 22px;
-  border-radius: 6px;
-  font-size: 0.85rem;
-  color: #fff;
-}
-
-.colour-grid .cell-green { background: #b9dcc6; }
-.colour-grid .cell-amber { background: #f0cf8e; }
-.colour-grid .cell-red { background: #eba9a4; }
-.colour-grid .cell-green.cell-hit { background: #2e8555; }
-.colour-grid .cell-amber.cell-hit { background: #d08a1e; }
-.colour-grid .cell-red.cell-hit { background: #c94a43; }
-.colour-grid .cell-hit { outline: 2px solid var(--text); outline-offset: 1px; }
-.colour-grid .row-hit th { color: var(--text); }
-
-.support-plan-bar {
-  margin: 6px 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 0.84rem;
-}
-
-.support-plan-bar .group-sub {
-  display: block;
-  margin-top: 4px;
-}
 
 .step-pills {
   margin: 4px 0 6px;
@@ -2001,10 +1960,26 @@ h3,
   border: 2px solid var(--sage);
 }
 
-.step-tab.tab-break {
-  font-style: italic;
+
+/* Things they love at this place (quiet line in the venue card) */
+.venue-likes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
 }
 
-.step-tab .dot {
-  margin-right: 2px;
+.like-chip {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.like-where {
+  font-weight: 500;
+  color: var(--text-soft);
 }

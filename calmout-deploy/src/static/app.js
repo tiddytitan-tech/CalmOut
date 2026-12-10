@@ -44,19 +44,12 @@ const SCALE_FALLBACK = [
 const SCALE_VERSION = 2;
 const LEGACY_SCALE_CONVERSION = { 1: 1, 2: 3, 3: 5 };
 
-// Must match COLOUR_GRID in src/scoring.py (rows: sensitivity 1-5, columns: intensity 0-3)
-const COLOUR_GRID = {
-  1: ["green", "green", "green", "green"],
-  2: ["green", "green", "green", "amber"],
-  3: ["green", "green", "amber", "red"],
-  4: ["green", "amber", "red", "red"],
-  5: ["green", "amber", "red", "red"],
-};
+// One-word results shown to users
 const COLOUR_WORDS = {
-  green: "Not a problem",
-  amber: "Manageable with support",
-  red: "Potential issue",
-  grey: "Not confirmed",
+  green: "Fine",
+  amber: "Manageable",
+  red: "Watch-out",
+  grey: "Unconfirmed",
 };
 
 // What each support level does to the Free & Easy plan (colours never change)
@@ -325,9 +318,7 @@ function setView(viewName) {
 
 function updateHeaderPill() {
   const name = state.profile?.name || "Ethan";
-  const shortLvl = getSupportMeta(state.profile?.support_level).label.split(" ")[0];
-  const conds = getConditionLabels(state.profile?.conditions);
-  el("headerProfilePill").textContent = `${name} · ${conds} · ${shortLvl}`;
+  el("headerProfilePill").textContent = name;
 }
 
 function bindEvents() {
@@ -942,6 +933,26 @@ async function refreshScore() {
   renderScoredGroups();
 }
 
+/* Match what the person loves or seeks to zones by their tags (e.g. "Dinosaurs" -> Cloud Forest). */
+function findLikesAtVenue(venue) {
+  const loves = state.profile?.loves || [];
+  const found = [];
+  (venue?.zones || []).forEach((z) => {
+    const tags = (z.tags || []).map((t) => t.replaceAll("_", " ").toLowerCase());
+    loves.forEach((love) => {
+      const l = love.toLowerCase();
+      if (tags.some((t) => t.length > 3 && (l.includes(t) || t.includes(l)))) {
+        if (!found.some((f) => f.love === love)) found.push({ love, zone: shortZoneName(z.name) });
+      }
+    });
+  });
+  return found.slice(0, 2);
+}
+
+function shortZoneName(name) {
+  return String(name || "").replace(/\s*\(.*\)\s*$/, "");
+}
+
 function renderScoredGroups() {
   const s = state.scored;
   if (!s) return;
@@ -950,14 +961,16 @@ function renderScoredGroups() {
   el("overallDot").className = `dot dot-${s.overall.color}`;
   el("overallHeadline").textContent = s.overall.headline;
 
-  const conflictBox = el("conflictBox");
-  if (s.conflicts && s.conflicts.length > 0) {
-    const c = s.conflicts[0];
-    const who = state.profile.mode === "self" ? "You love" : `${state.profile.name} loves`;
-    conflictBox.innerHTML = `✨ <strong>${escapeHtml(who)} ${escapeHtml(c.matched_love)}</strong> — ${escapeHtml(c.zone_name)} has ${c.red_labels.length} watch-out(s).`;
-    conflictBox.classList.remove("hidden");
+  // Things they love at this place: one quiet line in the venue card
+  const likes = findLikesAtVenue(getCurrentVenue());
+  const likesEl = el("venueLikes");
+  if (likes.length) {
+    likesEl.innerHTML = likes
+      .map((l) => `<span class="like-chip">♡ ${escapeHtml(l.love)} <span class="like-where">· ${escapeHtml(l.zone)}</span></span>`)
+      .join("");
+    likesEl.classList.remove("hidden");
   } else {
-    conflictBox.classList.add("hidden");
+    likesEl.classList.add("hidden");
   }
 
   el("venueGroupList").innerHTML = SENSORY_GROUPS.map((grp) => {
@@ -980,7 +993,7 @@ function renderScoredGroups() {
     } else if (amberCount > 0) {
       groupColor = "amber";
       badgeCls = "badge-amber";
-      badgeText = `${amberCount} with support`;
+      badgeText = `${amberCount} manageable`;
     } else if (greyCount > 0 && greenCount === 0) {
       groupColor = "grey";
       badgeCls = "badge-grey";
@@ -998,11 +1011,7 @@ function renderScoredGroups() {
             .map((item) => {
               const globalIdx = s.items.indexOf(item);
               const tier = item.tier || "unknown";
-              const scoreTxt =
-                item.impact.location_intensity !== null &&
-                item.impact.location_intensity !== undefined
-                  ? `${COLOUR_WORDS[item.impact.color]} · Place ${item.impact.location_intensity}/3 · Yours ${item.impact.user_sensitivity}/5`
-                  : "Not confirmed";
+              const scoreTxt = COLOUR_WORDS[item.impact.color];
               return `
                 <button type="button" class="fact-item-btn" data-item-idx="${globalIdx}">
                   <div class="fact-item-left">
@@ -1028,7 +1037,6 @@ function renderScoredGroups() {
             <span class="group-emoji">${grp.emoji}</span>
             <div>
               <span class="group-title">${escapeHtml(grp.title)}</span>
-              <span class="group-sub">${items.length} item${items.length > 1 ? "s" : ""}</span>
             </div>
           </div>
           <div class="group-right">
@@ -1079,7 +1087,7 @@ function openSourceModal(item) {
         <div style="margin-top:4px;font-size:0.74rem;color:#6c645c">Checked ${escapeHtml(item.verified_date || "2026-12-05")}</div>
         ${
           item.source_url
-            ? `<div style="margin-top:7px"><a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">Open exact source page ↗</a></div>`
+            ? `<div style="margin-top:7px"><a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">Source ↗</a></div>`
             : ""
         }
       </div>
@@ -1175,9 +1183,8 @@ function openSourceModal(item) {
   el("sourceModalBody").innerHTML = `
     <p style="margin:0 0 8px">${escapeHtml(item.detail)}</p>
     <div class="proof-box impact-box impact-${item.impact.color}">
-      <strong><span class="dot dot-${item.impact.color}"></span> ${escapeHtml(item.impact.impact_label)}</strong>
+      <strong><span class="dot dot-${item.impact.color}"></span> ${COLOUR_WORDS[item.impact.color]}</strong>
     </div>
-    ${renderGridExplainer(item)}
     ${sourceHtml}
     ${communityNoteHtml}
     ${reviewSectionHtml}
@@ -1185,37 +1192,6 @@ function openSourceModal(item) {
 
   bindReviewFormEvents(item);
   el("sourceModal").classList.remove("hidden");
-}
-
-/* Shows the colour grid with this item's cell highlighted: the exact rule CalmOut used. */
-function renderGridExplainer(item) {
-  const intensity = item.impact.location_intensity;
-  if (intensity === null || intensity === undefined) {
-    return `<p class="grid-note">⚪ Place level not confirmed, so CalmOut does not guess a colour.</p>`;
-  }
-  const sens = Number(item.impact.user_sensitivity);
-  const head = [0, 1, 2, 3].map((c) => `<th scope="col">${c}</th>`).join("");
-  const rows = [1, 2, 3, 4, 5]
-    .map((r) => {
-      const cells = COLOUR_GRID[r]
-        .map((colour, c) => {
-          const hit = r === sens && c === intensity;
-          return `<td class="cell-${colour} ${hit ? "cell-hit" : ""}" ${hit ? 'aria-current="true"' : ""}>${hit ? "●" : ""}</td>`;
-        })
-        .join("");
-      return `<tr class="${r === sens ? "row-hit" : ""}"><th scope="row">${r} ${getScaleStep(r).emoji}</th>${cells}</tr>`;
-    })
-    .join("");
-  return `
-    <details class="quiet-disclosure grid-disclosure">
-      <summary>How this colour was decided</summary>
-      <p class="grid-note">Row: ${sens} · ${escapeHtml(scaleLabel(sens))}. Column: place level ${intensity}/3. Support level never changes colours.</p>
-      <table class="colour-grid">
-        <thead><tr><th scope="col">You ↓ · Place →</th>${head}</tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </details>
-  `;
 }
 
 function bindReviewFormEvents(item) {
@@ -1394,9 +1370,6 @@ function clearRoadmap() {
   state.roadmapResult = null;
   state.activeStepIdx = 0;
   el("roadmapContent").classList.add("hidden");
-  el("geminiBadgeBar").classList.add("hidden");
-  el("memoryAppliedBar").classList.add("hidden");
-  el("supportPlanBar").classList.add("hidden");
 }
 
 function renderPlanHeader() {
@@ -1438,51 +1411,7 @@ async function handleBuildRoadmap() {
 function renderRoadmap() {
   const data = state.roadmapResult;
   if (!data) return;
-
-  const { roadmap, audit, model_used, memory_applied } = data;
-  const shortModel = model_used.includes("gemini-4") ? model_used : "Local preview";
-
-  el("geminiBadgeBar").textContent = `✨ ${shortModel} · Closed-world · ${audit.verified_source_count} verified sources`;
-  el("geminiBadgeBar").classList.remove("hidden");
-
-  // Visible continuity indicator so judges see preferences & past survey memory shaping the plan!
-  const memBar = el("memoryAppliedBar");
-  const lvl = getSupportMeta(state.profile.support_level).label;
-  if (memory_applied && memory_applied.length > 0) {
-    memBar.textContent = `🧠 Adapted from your last survey: ${memory_applied.slice(0, 3).join(" · ")}`;
-  } else {
-    const lovesTxt = (state.profile.loves || []).slice(0, 2).join(", ");
-    memBar.textContent = `🧠 Using saved profile: ${state.profile.name} · ${getConditionLabels(state.profile.conditions)} (${lvl})${lovesTxt ? ` · Loves ${lovesTxt}` : ""}`;
-  }
-  memBar.classList.remove("hidden");
-
-  // How support level shaped this plan (colours are the same at every level)
-  const sp = roadmap.support_plan;
-  const spBar = el("supportPlanBar");
-  if (sp) {
-    const skipped = sp.skipped_for_comfort || [];
-    spBar.innerHTML = `
-      <div><strong>🧩 ${escapeHtml(sp.rule)}</strong></div>
-      ${sp.breaks_added ? `<div class="group-sub">☕ ${sp.breaks_added} quiet break${sp.breaks_added > 1 ? "s" : ""} added.</div>` : ""}
-      ${
-        skipped.length
-          ? `<div class="group-sub">🌿 Left out for comfort today: ${skipped
-              .map((z) => `<span class="dot dot-${z.zone_colour}"></span> ${escapeHtml(z.zone_name)}`)
-              .join(", ")}. Try another time.</div>`
-          : ""
-      }
-    `;
-    spBar.classList.remove("hidden");
-  } else {
-    spBar.classList.add("hidden");
-  }
-
-  if (roadmap.conflict_resolution) {
-    el("roadmapConflictBox").textContent = shorten(roadmap.conflict_resolution, 110);
-    el("roadmapConflictBox").classList.remove("hidden");
-  } else {
-    el("roadmapConflictBox").classList.add("hidden");
-  }
+  const { roadmap } = data;
 
   if (roadmap.honest_gaps?.length) {
     el("honestGapsList").innerHTML = roadmap.honest_gaps
@@ -1505,15 +1434,21 @@ function renderActiveStep() {
   // Keep live active zone synced for instant zero-question "Too much" button!
   if (step.zone_id) state.activeZoneId = step.zone_id;
 
+  // Step chips: number (✓ once passed) + short place name, so it's clear where each step goes
   el("stepTabs").innerHTML = steps
-    .map(
-      (s, i) => `
-      <button type="button" class="step-tab ${i === state.activeStepIdx ? "active" : ""} ${s.step_type === "break" ? "tab-break" : ""}" data-idx="${i}">
-        ${s.step_type === "break" ? "☕ Break" : `${s.zone_colour ? `<span class="dot dot-${s.zone_colour}"></span>` : ""} Step ${i + 1}`}
+    .map((s, i) => {
+      const isActive = i === state.activeStepIdx;
+      const isDone = i < state.activeStepIdx;
+      const label = s.step_type === "break" ? "Break" : shortZoneName(s.zone_name);
+      return `
+      <button type="button" class="step-tab ${isActive ? "active" : ""} ${isDone ? "done" : ""} ${s.step_type === "break" ? "tab-break" : ""}" data-idx="${i}" role="tab" aria-selected="${isActive}" aria-label="Step ${i + 1}: ${escapeHtml(label)}">
+        <span class="step-num">${isDone ? "✓" : s.step_type === "break" ? "☕" : i + 1}</span>
+        <span class="step-name">${escapeHtml(label)}</span>
       </button>
-    `
-    )
+    `;
+    })
     .join("");
+  el("stepTabs").querySelector(".step-tab.active")?.scrollIntoView({ block: "nearest", inline: "center" });
 
   el("stepTabs")
     .querySelectorAll(".step-tab")
@@ -1552,8 +1487,7 @@ function renderActiveStep() {
     <article class="focus-step-card">
       <div class="step-scene-wrap">
         ${sceneSvg}
-        <span class="scene-overlay-pill">Step ${step.step_number} of ${steps.length}</span>
-        ${step.timing_hint ? `<span class="scene-time-pill">${escapeHtml(step.timing_hint)}</span>` : ""}
+        ${/\d/.test(step.timing_hint || "") ? `<span class="scene-time-pill">🕒 ${escapeHtml(step.timing_hint)}</span>` : ""}
       </div>
 
       <div class="step-body-pad">
@@ -1578,19 +1512,12 @@ function renderActiveStep() {
 
         <div class="step-escape-bar ${step.show_quiet_spot ? "escape-strong" : ""}">
           <span><strong>🌿 Quiet spot:</strong> ${escapeHtml(step.escape_quiet_spot?.name || "Nearest calm exit")}</span>
-          <button type="button" class="btn-soft step-quiet-btn" data-zone="${escapeHtml(step.zone_id || "")}">
-            Go →
-          </button>
         </div>
 
         ${citedHtml ? `<div class="cited-row">${citedHtml}</div>` : ""}
       </div>
     </article>
   `;
-
-  el("activeStepCard")
-    .querySelector(".step-quiet-btn")
-    ?.addEventListener("click", (e) => openTooMuchModal(e.currentTarget.dataset.zone || state.activeZoneId));
 
   const isLast = state.activeStepIdx >= steps.length - 1;
   el("stepCounter").textContent = `${state.activeStepIdx + 1} / ${steps.length}`;

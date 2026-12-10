@@ -33,7 +33,7 @@ Return ONLY valid JSON matching this schema:
       "step_number": 1,
       "zone_id": "exact zone id from venue_context.zones",
       "zone_name": "Exact zone name",
-      "timing_hint": "Short timing cue (e.g. Best 9-10 AM)",
+      "timing_hint": "Clock time only from venue_context (e.g. 9–10 AM), or empty string",
       "prep_action": "Concrete helper action before entering (max 10 words)",
       "what_to_expect": "Short literal expectation grounded in cited_fact_ids (max 14 words)",
       "transition_warning": "Short gentle cue (max 14 words)",

@@ -26,7 +26,8 @@
           <button id="headerProfilePill" class="mini-profile-pill hidden" type="button">
             Ethan · Steady
           </button>
-          <button id="tooMuchBtn" class="too-much-pill" type="button">
+          <!-- "Too much" is switched off for now (hidden); its code stays for later -->
+          <button id="tooMuchBtn" class="too-much-pill hidden" type="button">
             Too much
           </button>
         </div>
@@ -276,6 +277,7 @@
               <div>
                 <h2 id="venueTitle" class="venue-hero-title">Gardens by the Bay</h2>
                 <p id="venueArea" class="venue-hero-sub">Marina Bay, Singapore</p>
+                <p id="venueLikes" class="venue-likes hidden"></p>
               </div>
               <span class="instant-badge">⚡ 0ms code</span>
             </div>
@@ -291,15 +293,6 @@
               <strong id="overallHeadline">Good fit in the morning</strong>
             </div>
           </div>
-
-          <div class="colour-key" aria-label="Colour key">
-            <span><span class="dot dot-green"></span> Not a problem</span>
-            <span><span class="dot dot-amber"></span> Manageable with support</span>
-            <span><span class="dot dot-red"></span> Potential issue</span>
-            <span><span class="dot dot-grey"></span> Not confirmed</span>
-          </div>
-
-          <div id="conflictBox" class="warm-callout hidden"></div>
 
           <div class="group-section-head">
             <span class="field-label" style="margin:0">Sensory groups</span>
@@ -327,21 +320,15 @@
             <button id="rebuildPlanBtn" class="text-btn" type="button">Refresh</button>
           </div>
 
-          <div id="geminiBadgeBar" class="gemini-pill hidden"></div>
-          <div id="memoryAppliedBar" class="memory-pill hidden"></div>
-          <div id="supportPlanBar" class="support-plan-bar hidden"></div>
-
           <div id="roadmapLoading" class="loading-panel hidden">
             <div class="spinner" aria-hidden="true"></div>
             <div>
               <strong>Building Free &amp; Easy plan…</strong>
-              <p class="soft-hint" style="margin:2px 0 0">Gemini 4 Neon · Verified facts only</p>
+              <p class="soft-hint" style="margin:2px 0 0">Verified facts only</p>
             </div>
           </div>
 
           <div id="roadmapContent" class="hidden">
-            <div id="roadmapConflictBox" class="warm-callout hidden"></div>
-
             <div id="stepTabs" class="step-tabs" role="tablist"></div>
 
             <!-- Single Clean Visual Step Card -->

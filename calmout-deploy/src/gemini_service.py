@@ -158,30 +158,30 @@ def _build_offline_grounded_roadmap(
         if z_id == "gbtb_flower_dome":
             prep_action = "Light hoodie ready · no ear defenders needed yet."
             what_to_expect = "Bright, cool 23–25°C dome with wide calm paths."
-            timing_hint = "Start calm · 9–10 AM"
+            timing_hint = "9–10 AM"
         elif z_id == "gbtb_cloud_forest":
             prep_action = f"Put on {primary_helper.lower()} & hoodie before doors open."
             what_to_expect = "Waterfall rush, dinosaur roars, mist every even hour."
-            timing_hint = "Time between even hours"
+            timing_hint = ""
         elif z_id == "gbtb_supertree_grove":
             if time_window == "evening":
                 prep_action = f"Keep {primary_helper.lower()} on · stand near outer edge."
                 what_to_expect = "Loud music & flashing lights at 7:45 PM & 8:45 PM."
-                timing_hint = "Shows 7:45 & 8:45 PM"
+                timing_hint = "7:45 & 8:45 PM"
             else:
                 prep_action = "Sunglasses or cap for warm outdoor stroll."
                 what_to_expect = "Open outdoor Supertree paths with no music shows."
-                timing_hint = "Calm outdoor walk"
+                timing_hint = ""
         elif z_id == "np_library_zone":
             prep_action = "Head straight up North Wing lift to Level 4."
             what_to_expect = "Cool, quiet public library seating (closed Public Holidays)."
-            timing_hint = "Open 11 AM–9 PM"
+            timing_hint = "11 AM–9 PM"
         else:
             prep_action = f"Keep {primary_helper.lower()} handy near busy corridors."
             what_to_expect = (
                 z_items[0]["detail"] if z_items else zone.get("description", "")
             )
-            timing_hint = f"Go at your pace ({time_window})"
+            timing_hint = ""
 
         if mode == "caregiver":
             transition_warning = (
