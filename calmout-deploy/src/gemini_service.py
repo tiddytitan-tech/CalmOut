@@ -438,20 +438,18 @@ def summarize_community_review(
         bullets = [" ".join(c.split()[:6]) for c in chunks[:3]] or [short_summary]
     else:
         short_summary = (
-            f"Visitor reported calm conditions for {sense_label.lower()}."
+            f"A visitor found no {sense_label.lower()} here."
             if present == "no"
-            else f"Visitor flagged {sense_label.lower()} ({location_intensity}/3 intensity)."
+            else f"A visitor noticed {sense_label.lower()} here (level {location_intensity} of 3)."
         )
         bullets = [
-            f"Intensity rated {location_intensity}/3" if present == "yes" else "Felt calm during visit",
+            f"Level {location_intensity} of 3" if present == "yes" else "Felt calm during the visit",
             "Shared by a CalmOut visitor",
         ]
 
-    photo_summary = (
-        f"Photo attached showing the {sense_label.lower()} environment at {venue_name} (connect GEMINI_API_KEY for live vision analysis)."
-        if has_photo
-        else None
-    )
+    # Without AI the photo can't be described, so nothing is said about it
+    # (the app also hides the photo button when AI is off).
+    photo_summary = None
 
     return {
         "engine_mode": "local_preview",

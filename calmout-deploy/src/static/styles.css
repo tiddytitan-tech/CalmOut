@@ -761,6 +761,31 @@ a.btn-soft-full {
   display: none;
 }
 
+.would-use {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+.choice-chip:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.clear-data,
+.clear-data-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.clear-data-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 #accessForm {
   display: flex;
   flex-direction: column;
@@ -857,7 +882,7 @@ a.btn-soft-full {
   gap: var(--space-3);
 }
 
-.home-greeting-card h2,
+.home-greeting-card h1,
 .home-greeting-card .kicker {
   color: var(--c-on-hero);
 }
@@ -1913,6 +1938,10 @@ a.btn-soft-full {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.photo-note {
+  flex: 1;
 }
 
 .photo-upload-row {

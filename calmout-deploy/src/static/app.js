@@ -9,6 +9,10 @@ const PROFILE_STORAGE_KEY = "calmout_profile_v2";
 const TRIPS_STORAGE_KEY = "calmout_trips_v1";
 const REPORTS_STORAGE_KEY = "calmout_community_reports_v1";
 const ACCESS_STORAGE_KEY = "calmout_access_code_v1";
+// The last Visit guide, so it still opens with no signal at the venue.
+const LAST_GUIDE_STORAGE_KEY = "calmout_last_guide_v1";
+// Public venue data (not personal), so the app can open offline.
+const BOOTSTRAP_CACHE_KEY = "calmout_bootstrap_cache_v1";
 
 /* Access code for test rounds. Only used when the server sets CALMOUT_ACCESS_CODE:
    every /api/ call carries the saved code; if the server says it is missing or
@@ -65,15 +69,20 @@ async function apiError(res) {
   return new Error(detail || "Something went wrong. Please try again.");
 }
 
-/* Anonymous usage counts for testing (event name only, nothing about the person). */
-function track(name) {
+/* Anonymous usage counts for testing: an event name, plus which place and time
+   of day where useful. Nothing about the person. */
+function placeContext() {
+  return { venue_id: state.selectedVenueId, time_window: state.timeWindow };
+}
+
+function track(name, extra = {}) {
   nativeFetch("/api/event", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...(localStorage.getItem(ACCESS_STORAGE_KEY) ? { "X-Access-Code": localStorage.getItem(ACCESS_STORAGE_KEY) } : {}),
     },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, ...extra }),
     keepalive: true,
   }).catch(() => {});
 }
@@ -369,8 +378,27 @@ function syncDefaultLiveZone(venueId) {
 }
 
 async function init() {
-  const res = await fetch("/api/bootstrap");
-  const data = await res.json();
+  // Venue data. A copy is kept on the phone so the app still opens with no signal.
+  let data;
+  try {
+    const res = await fetch("/api/bootstrap");
+    if (!res.ok) throw await apiError(res);
+    data = await res.json();
+    try {
+      localStorage.setItem(BOOTSTRAP_CACHE_KEY, JSON.stringify(data));
+    } catch (_) {
+      /* no space: the app just needs signal to open */
+    }
+  } catch (err) {
+    data = JSON.parse(localStorage.getItem(BOOTSTRAP_CACHE_KEY) || "null");
+    if (!data) {
+      el("demoNote").innerHTML = navigator.onLine
+        ? "CalmOut didn't load. Please refresh the page."
+        : "No signal. Please open CalmOut once with signal, then it works offline too.";
+      el("demoNote").setAttribute("role", "alert");
+      return;
+    }
+  }
   state.feedbackUrl = data.feedback_url || "";
   document.querySelectorAll("[data-feedback]").forEach((a) => {
     if (!state.feedbackUrl) return;
@@ -399,9 +427,13 @@ async function init() {
   }
   syncDefaultLiveZone(state.selectedVenueId);
 
-  el("runtimeStatusText").textContent = state.geminiConfigured
-    ? "AI wording on"
-    : "Offline preview";
+  // Only shown when AI wording is switched on; testers don't need to see it otherwise
+  el("runtimeStatusText").textContent = "AI wording on";
+  el("runtimeStatusText").classList.toggle("hidden", !state.geminiConfigured);
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
 
   bindEvents();
   renderDisplayOptions();
@@ -409,7 +441,31 @@ async function init() {
   setView("role");
 }
 
-function setView(viewName) {
+/* Phone Back button: each screen change is a browser history step, so Back
+   returns to the previous screen instead of leaving CalmOut. If a sheet is
+   open, Back closes the sheet first. */
+const CLOSABLE_SHEETS = ["displayModal", "sourceModal", "tooMuchModal"];
+
+function openSheetId() {
+  return CLOSABLE_SHEETS.find((id) => !el(id).classList.contains("hidden"));
+}
+
+window.addEventListener("popstate", (e) => {
+  const sheet = openSheetId();
+  if (sheet) {
+    el(sheet).classList.add("hidden");
+    history.pushState({ view: state.view }, "");
+    return;
+  }
+  const view = e.state?.view || "role";
+  setView(view, { fromHistory: true });
+});
+
+function setView(viewName, { fromHistory = false } = {}) {
+  if (!fromHistory) {
+    if (!history.state?.view) history.replaceState({ view: viewName }, "");
+    else if (history.state.view !== viewName) history.pushState({ view: viewName }, "");
+  }
   state.view = viewName;
   const views = ["role", "home", "prefs", "map", "check", "plan", "checkin"];
   views.forEach((v) => {
@@ -418,6 +474,7 @@ function setView(viewName) {
   });
 
   const inApp = viewName !== "role";
+  if (inApp) el("clearedNote").classList.add("hidden");
   el("bottomNav").classList.toggle("hidden", !inApp);
   el("headerProfilePill").classList.toggle("hidden", !inApp);
   updateHeaderPill();
@@ -436,7 +493,7 @@ function setView(viewName) {
   else if (viewName === "check") {
     renderMiniVenueSwitch();
     refreshScore();
-    track("venue_checked");
+    track("venue_checked", placeContext());
   } else if (viewName === "plan") {
     renderPlanHeader();
   } else if (viewName === "checkin") {
@@ -444,11 +501,23 @@ function setView(viewName) {
   }
 
   window.scrollTo({ top: 0, behavior: scrollBehaviour() });
+
+  // Screen readers: announce the new screen by moving focus to its title
+  // (not on first load, so the page starts at the top as usual).
+  if (state.hasNavigated) {
+    const title = el(`view${viewName.charAt(0).toUpperCase() + viewName.slice(1)}`)?.querySelector("h1:not(.hidden)");
+    if (title) {
+      title.setAttribute("tabindex", "-1");
+      title.focus({ preventScroll: true });
+    }
+  }
+  state.hasNavigated = true;
 }
 
 function updateHeaderPill() {
   const name = state.profile?.name || "Ethan";
   el("headerProfilePill").textContent = name;
+  el("headerProfilePill").setAttribute("aria-label", `${name}, open profile`);
 }
 
 function bindEvents() {
@@ -567,7 +636,7 @@ function bindEvents() {
 
   el("savePrefsBtn").addEventListener("click", async () => {
     if (state.presetDraft) {
-      alert("Please confirm or discard the preset draft first.");
+      alert("Please choose “Use draft” or “Keep my answers” first.");
       return;
     }
     const res = await fetch("/api/preferences/validate", {
@@ -577,7 +646,7 @@ function bindEvents() {
     });
     if (!res.ok) {
       const err = await res.json();
-      alert(err.detail || "Could not validate preferences.");
+      alert(err.detail || "Some answers need another look. Please check and try again.");
       return;
     }
     saveProfile();
@@ -588,6 +657,39 @@ function bindEvents() {
   });
 
   el("prefsGoMapBtn").addEventListener("click", () => setView("map"));
+
+  // One-tap "would you use it again?" after check-in (counted anonymously, once per visit)
+  document.querySelectorAll("[data-would-use]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      document.querySelectorAll("[data-would-use]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b === btn));
+        b.disabled = true;
+      });
+      el("wouldUseThanks").classList.remove("hidden");
+      track("would_use", { answer: btn.dataset.wouldUse });
+    });
+  });
+
+  // Clear my data: for shared phones at test sessions. Keeps only the display
+  // choice and the access code, which are not about the person.
+  el("clearDataBtn").addEventListener("click", () => {
+    el("clearDataBtn").classList.add("hidden");
+    el("clearDataConfirm").classList.remove("hidden");
+    el("clearDataNoBtn").focus();
+  });
+  el("clearDataNoBtn").addEventListener("click", () => {
+    el("clearDataConfirm").classList.add("hidden");
+    el("clearDataBtn").classList.remove("hidden");
+    el("clearDataBtn").focus();
+  });
+  el("clearDataYesBtn").addEventListener("click", () => {
+    clearPersonalData();
+    el("clearDataConfirm").classList.add("hidden");
+    el("clearDataBtn").classList.remove("hidden");
+    setView("role");
+    el("clearedNote").classList.remove("hidden");
+  });
 
   // Screen 3: 2-Location Singapore Map
   document.querySelectorAll(".map-pin").forEach((pin) => {
@@ -1013,7 +1115,7 @@ async function toggleCondition(condId) {
     SENSORY_GROUPS.forEach((g) => state.openPrefGroups.add(g.id));
     renderPreferencesPage();
   } catch (err) {
-    alert(`Could not build preset draft: ${err.message}`);
+    alert(`The starting values didn't load. ${err.message}`);
   }
 }
 
@@ -1043,7 +1145,7 @@ function renderMapSelection() {
   el("mapPinCard").innerHTML = `
     <div>
       <span class="tier-tag">✓ Verified demo location</span>
-      <h3 class="place-title" style="margin-top:8px">${escapeHtml(place.name)}</h3>
+      <h2 class="place-title" style="margin-top:8px">${escapeHtml(place.name)}</h2>
       <span class="group-sub">${escapeHtml(place.area)}, Singapore</span>
     </div>
     <p class="muted">${escapeHtml(place.blurb)}</p>
@@ -1109,18 +1211,25 @@ async function refreshScore() {
   el("venueTitle").textContent = venue.name;
   el("venueArea").textContent = venue.area;
 
-  const res = await fetch("/api/score", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      venue_id: venue.id,
-      time_window: state.timeWindow,
-      profile: buildProfilePayload(),
-      community_reports: state.communityReports,
-    }),
-  });
-  state.scored = await res.json();
-  renderScoredGroups();
+  try {
+    const res = await fetch("/api/score", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        venue_id: venue.id,
+        time_window: state.timeWindow,
+        profile: buildProfilePayload(),
+        community_reports: state.communityReports,
+      }),
+    });
+    if (!res.ok) throw await apiError(res);
+    state.scored = await res.json();
+    renderScoredGroups();
+  } catch (err) {
+    el("overallHeadline").textContent = navigator.onLine
+      ? "This check didn't load. Please try again."
+      : "No signal. Your saved Visit guide still opens below.";
+  }
 }
 
 /* Match what the person loves or seeks to zones by their tags (e.g. "Dinosaurs" -> Cloud Forest). */
@@ -1284,7 +1393,7 @@ function openSourceModal(item) {
       : "";
     sourceHtml = `
       <div class="proof-box">
-        <div><strong>${item.is_user_contributed ? "✨ AI-summarised community report:" : "Caregiver visit notes:"}</strong></div>
+        <div><strong>${item.is_user_contributed ? "Your visit note:" : "Caregiver visit notes:"}</strong></div>
         <div>${escapeHtml(item.reported_summary || "Shared by families who visited.")}</div>
         ${bulletsHtml}
         ${photoHtml}
@@ -1340,16 +1449,16 @@ function openSourceModal(item) {
         id="reviewNoteInput"
         class="review-textarea"
         rows="2"
-        placeholder="Short note (AI makes it short and easy to read)"
+        placeholder="A short note is fine"
       ></textarea>
-      <div class="photo-upload-row">
+      ${state.geminiConfigured ? `<div class="photo-upload-row">
         <label class="photo-pick-label" for="reviewPhotoInput">📷 Add photo</label>
         <input id="reviewPhotoInput" type="file" accept="image/*" class="hidden" />
-        <img id="reviewPhotoPreview" class="photo-thumb hidden" alt="Selected venue photo preview" />
-        <span class="muted" style="flex:1">AI describes lighting and crowds only. Photo not stored.</span>
-      </div>
+        <img id="reviewPhotoPreview" class="photo-thumb hidden" alt="Your photo" />
+        <span class="muted photo-note">We describe only light, noise and crowds. The photo isn't kept.</span>
+      </div>` : ""}
       <button id="submitReviewBtn" class="btn-primary-full" type="button">
-        ✨ Summarise &amp; Share Review
+        Save my note
       </button>
       <p id="reviewStatusMsg" class="muted" role="status"></p>
     </div>
@@ -1360,7 +1469,7 @@ function openSourceModal(item) {
       ? reviewFormInner
       : `
         <details class="quiet-disclosure">
-          <summary>💬 ${item.community_note ? "Update your community review / photo" : "Add a community review or photo"}</summary>
+          <summary>💬 ${item.community_note ? "Update your note" : "Add a note about this"}</summary>
           ${reviewFormInner}
         </details>
       `;
@@ -1442,15 +1551,15 @@ function bindReviewFormEvents(item) {
         date: new Date().toISOString().slice(0, 10),
       };
       saveReports();
-      track("report_added");
+      track("report_added", { venue_id: state.selectedVenueId });
       clearRoadmap();
       await refreshScore();
 
-      // Re-open the updated item immediately so judges see the live upgrade to Caregiver Report!
+      // Re-open the updated item so the person sees their note added
       const updated = state.scored?.items?.find((i) => i.fact_id === item.fact_id);
       if (updated) openSourceModal(updated);
     } catch (err) {
-      status.textContent = `Could not summarise: ${err.message}`;
+      status.textContent = `Your note wasn't saved. ${err.message}`;
     }
   });
 }
@@ -1550,6 +1659,50 @@ function shorten(text, maxLen = 88) {
   return `${cut.slice(0, sp > 30 ? sp : maxLen)}…`;
 }
 
+function saveLastGuide(venueId) {
+  try {
+    localStorage.setItem(
+      LAST_GUIDE_STORAGE_KEY,
+      JSON.stringify({
+        venue_id: venueId,
+        time_window: state.timeWindow,
+        saved_at: Date.now(),
+        result: state.roadmapResult,
+      })
+    );
+  } catch (_) {
+    /* storage full or blocked: the guide just won't be available offline */
+  }
+}
+
+function loadLastGuide(venueId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_GUIDE_STORAGE_KEY) || "null");
+    return saved && saved.venue_id === venueId && saved.result ? saved : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function clearPersonalData() {
+  [PROFILE_STORAGE_KEY, TRIPS_STORAGE_KEY, REPORTS_STORAGE_KEY, LAST_GUIDE_STORAGE_KEY].forEach((k) => {
+    try {
+      localStorage.removeItem(k);
+    } catch (_) {
+      /* storage unavailable: nothing saved to remove */
+    }
+  });
+  state.profile = structuredClone(state.demoProfiles.ethan);
+  state.trips = [];
+  state.communityReports = {};
+  state.presetDraft = null;
+  state.showScaleNotice = false;
+  state.openPrefGroups?.clear?.();
+  state.pendingPhotoBase64 = null;
+  clearRoadmap();
+  updateHeaderPill();
+}
+
 function clearRoadmap() {
   state.roadmapResult = null;
   el("roadmapContent").classList.add("hidden");
@@ -1582,10 +1735,23 @@ async function handleBuildRoadmap() {
     });
     if (!res.ok) throw await apiError(res);
     state.roadmapResult = await res.json();
+    saveLastGuide(venue.id);
+    el("savedGuideNote").classList.add("hidden");
     renderRoadmap();
-    track("guide_opened");
+    track("guide_opened", placeContext());
   } catch (err) {
-    alert(`Could not build plan: ${err.message}`);
+    const saved = loadLastGuide(venue.id);
+    if (saved && !navigator.onLine) {
+      state.roadmapResult = saved.result;
+      const when = new Date(saved.saved_at).toLocaleDateString("en-SG", { day: "numeric", month: "short" });
+      el("savedGuideNote").textContent = `No signal. This is the ${saved.time_window} guide you opened on ${when}.`;
+      el("savedGuideNote").classList.remove("hidden");
+      renderRoadmap();
+    } else if (!navigator.onLine) {
+      alert("No signal right now. Open the Visit guide once with signal and it will be saved for later.");
+    } else {
+      alert(`The Visit guide didn't load. ${err.message}`);
+    }
   } finally {
     el("roadmapLoading").classList.add("hidden");
   }
@@ -1601,7 +1767,7 @@ function jumpToSection(id) {
   const target = el(id);
   if (!target) return;
   target.scrollIntoView({ behavior: scrollBehaviour(), block: "start" });
-  const heading = target.querySelector("h3");
+  const heading = target.querySelector("h2");
   if (heading) {
     heading.setAttribute("tabindex", "-1");
     heading.focus({ preventScroll: true });
@@ -1743,7 +1909,7 @@ function renderRoadmap() {
           <div class="place-body">
             <div class="place-head">
               <span class="place-num" aria-hidden="true">${i + 1}</span>
-              <h4 id="place-${i}" class="place-title">${escapeHtml(s.zone_name)}</h4>
+              <h3 id="place-${i}" class="place-title">${escapeHtml(s.zone_name)}</h3>
             </div>
             <div class="pill-wrap">${pills}</div>
             ${s.optional ? `<p class="muted">You can skip this one.</p>` : ""}
@@ -1828,7 +1994,7 @@ function renderCheckinView() {
 function handleSaveCheckin() {
   const venue = getCurrentVenue();
   const chosenTags = Array.from(state.checkinMemoryTags);
-  let updateNote = chosenTags.length ? chosenTags.slice(0, 2).join(" · ") : "Preferences kept steady";
+  let updateNote = chosenTags.length ? chosenTags.slice(0, 2).join(" · ") : "Profile unchanged";
 
   if (state.checkinScaleVal > 0) {
     const senseId = el("checkinSenseSelect").value;
@@ -1858,10 +2024,18 @@ function handleSaveCheckin() {
   state.trips = state.trips.slice(0, 8);
   saveTrips();
 
-  el("checkinDoneSummary").textContent = `${venue?.name} (${state.timeWindow}) is saved. CalmOut will remember "${updateNote}" next time.`;
+  const remembered = chosenTags.length || state.checkinScaleVal > 0;
+  el("checkinDoneSummary").textContent = remembered
+    ? `${venue?.name} (${state.timeWindow}) is saved. CalmOut will remember "${updateNote}" next time.`
+    : `${venue?.name} (${state.timeWindow}) is saved.`;
   el("checkinFormWrap").classList.add("hidden");
   el("checkinDoneWrap").classList.remove("hidden");
-  track("checkin_done");
+  document.querySelectorAll("[data-would-use]").forEach((b) => {
+    b.setAttribute("aria-pressed", "false");
+    b.disabled = false;
+  });
+  el("wouldUseThanks").classList.add("hidden");
+  track("checkin_done", placeContext());
 }
 
 /* ==================== ZERO-QUESTION LIVE "TOO MUCH" EMERGENCY STOP ==================== */
@@ -1885,13 +2059,13 @@ function openTooMuchModal(zoneId) {
 
   if (!spot) {
     el("rescueSpotCard").innerHTML = `
-      <h4 class="quiet-spot-name">Step out to a quiet area</h4>
+      <h3 class="quiet-spot-name">Step out to a quiet area</h3>
       <p class="quiet-spot-detail">No indoor quiet room is confirmed here. Head to the nearest shaded exit or ask staff.</p>
     `;
   } else {
     el("rescueSpotCard").innerHTML = `
       <span class="tier-tag">${TIER_LABELS[spot.tier] || spot.tier}</span>
-      <h4 class="quiet-spot-name">${escapeHtml(spot.name)}</h4>
+      <h3 class="quiet-spot-name">${escapeHtml(spot.name)}</h3>
       <p class="quiet-spot-detail"><strong>${escapeHtml(spot.walk_estimate || "Short walk")}</strong> · ${escapeHtml(spot.exact_location)}</p>
       <p class="muted">Open: ${escapeHtml(spot.hours)}</p>
     `;
@@ -1920,7 +2094,7 @@ function openTooMuchModal(zoneId) {
   }
 
   el("tooMuchModal").classList.remove("hidden");
-  track("too_much_pressed");
+  track("too_much_pressed", { venue_id: state.selectedVenueId });
 }
 
 async function handleOnboardingDraft() {
@@ -1952,10 +2126,10 @@ async function handleOnboardingDraft() {
       if (data.draft.loves?.length) state.profile.loves = data.draft.loves;
       el("prefsSavedBar").classList.add("hidden");
       renderPreferencesPage();
-      el("onboardingStatus").textContent = "📝 Draft filled (1–4 only; 5 is yours to choose). Check it, then tap Save.";
+      el("onboardingStatus").textContent = "Filled in. Please check it, then tap Save profile.";
     }
   } catch (err) {
-    el("onboardingStatus").textContent = `Error: ${err.message}`;
+    el("onboardingStatus").textContent = `That didn't work. ${err.message}`;
   }
 }
 

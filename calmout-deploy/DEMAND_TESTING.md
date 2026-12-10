@@ -12,10 +12,13 @@ Goal of this round: find out **whether people would use CalmOut**, not polish fe
    Visit guide and after check-in.
 3. **Access code:** set `CALMOUT_ACCESS_CODE` (for example `calm-2027`) and put it in your
    invitation. Without it, anyone who finds the link can use your Gemini credit.
-4. **Gemini (optional):** the app works fully offline. If you switch AI wording on, use a
-   **paid-tier** key (on the free tier Google may use what people type to improve its products),
-   and set a **budget alert** in Google Cloud (Billing → Budgets & alerts, e.g. S$20/month).
-5. Deploy to Cloud Run with those settings (see README, "Deploy").
+4. **No AI for this round.** Leave `GEMINI_API_KEY` unset. Every screen works on CalmOut's
+   built-in wording, so there's no AI bill and nothing people type is sent to Google. Switch
+   it on later only with a **paid-tier** key and a **budget alert** in Google Cloud.
+5. Deploy to Cloud Run with `--max-instances 1` (see README, "Deploy").
+6. On your own iPhone and Android phone: open the link, add it to the Home Screen, turn on
+   large text, and do one full run from welcome to check-in. Then turn on Airplane mode and
+   check the saved Visit guide still opens.
 
 ### Cloud Run settings
 
@@ -23,13 +26,20 @@ Goal of this round: find out **whether people would use CalmOut**, not polish fe
 |---|---|---|
 | `CALMOUT_ACCESS_CODE` | Testers enter it once; it's saved on their phone | a short phrase |
 | `CALMOUT_FEEDBACK_URL` | Shows "Give feedback" links (https only) | your form link |
-| `GEMINI_API_KEY` | Live AI wording; leave empty for offline preview | paid-tier key, or empty |
+| `GEMINI_API_KEY` | Live AI wording | **leave empty this round** |
 | `CALMOUT_AI_PER_MINUTE` | AI requests per person per minute | 6 (default) |
 | `CALMOUT_DAILY_AI_LIMIT` | AI requests per day; after that the offline preview is used | 300 (default) |
 
 Usage counts (no names, no IDs) appear in Cloud Run logs as `calmout_event name=…`: profile
 saved, place checked, Visit guide opened, "Too much" pressed, report added, check-in done,
-feedback opened. Search the logs for `calmout_event` to count them.
+feedback opened, and the one-tap "Would you use CalmOut again?" answer
+(yes / maybe / no) after check-in. Place checks, guides and check-ins also note the place and
+time of day (e.g. `venue=gardens_by_the_bay time_window=evening`). Search the logs for `calmout_event` to count them.
+
+### At a shared-phone session
+
+After each person, open **Profile → Clear my data**. It removes their profile, past visits,
+notes and saved guide from the phone, and keeps the access code and display setting.
 
 ## Feedback form (Google Form)
 

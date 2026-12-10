@@ -166,6 +166,23 @@ class TestEventsAndFeedback(unittest.TestCase):
         status, _ = call("POST", "/api/event", {"name": "email=someone"})
         self.assertEqual(status, 400)
 
+    def test_event_with_place_and_time(self) -> None:
+        status, _ = call("POST", "/api/event", {"name": "guide_opened",
+                                                "venue_id": "gardens_by_the_bay", "time_window": "evening"})
+        self.assertEqual(status, 204)
+
+    def test_event_rejects_unknown_venue_or_free_text(self) -> None:
+        status, _ = call("POST", "/api/event", {"name": "guide_opened", "venue_id": "my-house"})
+        self.assertEqual(status, 400)
+        status, _ = call("POST", "/api/event", {"name": "guide_opened", "time_window": "3pm with Siti"})
+        self.assertEqual(status, 422)
+
+    def test_would_use_needs_a_fixed_answer(self) -> None:
+        self.assertEqual(call("POST", "/api/event", {"name": "would_use", "answer": "maybe"})[0], 204)
+        self.assertEqual(call("POST", "/api/event", {"name": "would_use"})[0], 400)
+        self.assertEqual(call("POST", "/api/event", {"name": "would_use", "answer": "love it"})[0], 422)
+        self.assertEqual(call("POST", "/api/event", {"name": "guide_opened", "answer": "yes"})[0], 400)
+
     def test_feedback_url_only_https(self) -> None:
         try:
             os.environ["CALMOUT_FEEDBACK_URL"] = "https://forms.example.org/calmout"

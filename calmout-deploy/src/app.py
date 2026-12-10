@@ -163,12 +163,16 @@ class OnboardingRequest(BaseModel):
 # Anonymous usage counts for demo testing: only these names, no identifiers.
 EVENT_NAMES = frozenset({
     "profile_saved", "venue_checked", "guide_opened", "too_much_pressed",
-    "report_added", "checkin_done", "feedback_opened",
+    "report_added", "checkin_done", "feedback_opened", "would_use",
 })
 
 
 class EventRequest(BaseModel):
     name: str = Field(max_length=40)
+    # Optional context, from fixed lists only (never free text):
+    venue_id: str | None = Field(default=None, max_length=60)
+    time_window: Literal["morning", "afternoon", "evening"] | None = None
+    answer: Literal["yes", "maybe", "no"] | None = None
 
 
 class PresetDraftRequest(BaseModel):
@@ -179,6 +183,16 @@ class PresetDraftRequest(BaseModel):
 @app.get("/")
 def serve_index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/sw.js")
+def serve_service_worker() -> FileResponse:
+    """Served from the site root so it can make the whole app work offline."""
+    return FileResponse(
+        STATIC_DIR / "sw.js",
+        media_type="text/javascript",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/api/health")
@@ -221,7 +235,16 @@ def event_endpoint(req: EventRequest) -> None:
     """Count one anonymous event. Logged as a single line; nothing about the person is kept."""
     if req.name not in EVENT_NAMES:
         raise HTTPException(status_code=400, detail="Unknown event")
-    print(f"calmout_event name={req.name}", flush=True)
+    if req.venue_id is not None and not get_venue_by_id(DATASET, req.venue_id):
+        raise HTTPException(status_code=400, detail="Unknown venue")
+    if (req.answer is None) != (req.name != "would_use"):
+        raise HTTPException(status_code=400, detail="Answer goes only with would_use")
+    parts = [f"name={req.name}"]
+    for key in ("venue_id", "time_window", "answer"):
+        value = getattr(req, key)
+        if value:
+            parts.append(f"{key.replace('_id', '')}={value}")
+    print("calmout_event " + " ".join(parts), flush=True)
 
 
 @app.post("/api/preferences/validate")

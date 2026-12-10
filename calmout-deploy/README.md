@@ -28,8 +28,9 @@
 7. **After-Visit Check-in & Visible Continuity:**
    - Survey saves mood, optional sensory score adjustments, and *"Remember for next time"* tags (`localStorage`), adapting the **Home** summary and the next **Visit guide**.
 8. **Privacy by design:** profiles, trips and reports stay on the phone (`localStorage`). The AI never sees the person's name (it gets a placeholder that the server swaps back) or their diagnosis; it only sees the 1–5 sensitivities, helpers and the venue data.
-9. **Ready for demand testing:** a demo notice on the welcome screen and footer, an optional access code, AI rate limits and a daily cap, a "Give feedback" link, and anonymous usage counts. See [DEMAND_TESTING.md](DEMAND_TESTING.md) and [DATA_REVIEW.md](DATA_REVIEW.md).
-10. **Display settings (Aa button, every screen):** **Postcard** (default), **Dusk** (dark, dim) and **Big & simple** (larger text, fewer pictures). Text follows the phone's text-size setting, tap targets are at least 44px, and animation stops when the phone asks for reduced motion.
+9. **Ready for demand testing:** a demo notice on the welcome screen and footer, an optional access code, AI rate limits and a daily cap, a "Give feedback" link, a one-tap "Would you use CalmOut again?" after check-in, and anonymous usage counts (with place and time of day). **Clear my data** on the Profile screen resets a shared phone between testers. See [DEMAND_TESTING.md](DEMAND_TESTING.md) and [DATA_REVIEW.md](DATA_REVIEW.md).
+10. **Works like an app:** add it to the Home Screen; the phone's Back button moves between screens; with no signal the app still opens and the last Visit guide is shown.
+11. **Display settings (Aa button, every screen):** **Postcard** (default), **Dusk** (dark, dim) and **Big & simple** (larger text, fewer pictures). Text follows the phone's text-size setting, tap targets are at least 44px, and animation stops when the phone asks for reduced motion. Every screen passes an automated axe accessibility scan in all three themes.
 
 ---
 
@@ -64,13 +65,13 @@ calmout/
 python -m unittest discover -s tests -v
 ```
 
-**77 automated tests** verify:
+**80 automated tests** verify:
 - 2-venue demo scope (`gardens_by_the_bay` and `northpoint_city`) and that only enabled conditions (`autism`, `adhd`) are accepted.
 - Every one of the 20 colour-grid cells, unknown always grey, and support level never changing colours.
 - The 1–5 scale labels, old-profile conversion, and the preset rules (cap at 4, highest per sense, user choice wins).
 - Support level shaping the Visit guide (tips, optional areas, breaks, left-out areas).
 - Design tokens: text contrast of at least 4.5:1 in all three display themes, status colours used only for statuses, rem-based text and reduced-motion support.
-- Demo guards: access code, per-person AI rate limit, daily AI cap falling back to offline, photo size and type limits, allowed event names, https-only feedback link.
+- Demo guards: access code, per-person AI rate limit, daily AI cap falling back to offline, photo size and type limits, allowed event names and answers (no free text), https-only feedback link.
 - Privacy: the AI never receives the person's name or diagnosis, and the real name is restored in the plan.
 - Morning 🟢 → Evening 🔴 flip repeatability at Gardens by the Bay.
 - Verification Gate blocking hallucinated `fact_id`s and invented quiet rooms.
@@ -134,20 +135,26 @@ cp .env.example .env   # add GEMINI_API_KEY locally (never commit .env!)
 uvicorn src.app:app --reload --port 8080
 ```
 
-Deploy to **Google Cloud Run**:
+Deploy to **Google Cloud Run** for demand testing (no AI key: the app runs fully on its own
+built-in wording, so there is no AI cost and nothing typed leaves your server):
 ```bash
 gcloud run deploy calmout \
   --source . \
   --region asia-southeast1 \
   --allow-unauthenticated \
-  --set-env-vars CALMOUT_ACCESS_CODE=calm-2027,CALMOUT_FEEDBACK_URL=https://forms.gle/your-form \
-  --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest
+  --max-instances 1 \
+  --set-env-vars CALMOUT_ACCESS_CODE=calm-2027,CALMOUT_FEEDBACK_URL=https://forms.gle/your-form
 ```
 
-Before sharing with testers: use a **paid-tier** Gemini key (free-tier inputs may be used by
-Google to improve its products), set a **budget alert** in Google Cloud Billing, and work through
-[DATA_REVIEW.md](DATA_REVIEW.md). All settings are listed in `.env.example` and
-[DEMAND_TESTING.md](DEMAND_TESTING.md). Leaving `GEMINI_API_KEY` out runs the full app offline.
+`--max-instances 1` keeps one server, so the AI limits and usage counts stay in one place. One
+server is plenty for a test round.
+
+**Later, to switch AI wording on:** add `--set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest`.
+First use a **paid-tier** Gemini key (free-tier inputs may be used by Google to improve its
+products) and set a **budget alert** in Google Cloud Billing.
+
+Before sharing with testers, work through [DATA_REVIEW.md](DATA_REVIEW.md). All settings are
+listed in `.env.example` and [DEMAND_TESTING.md](DEMAND_TESTING.md).
 
 ## License
 

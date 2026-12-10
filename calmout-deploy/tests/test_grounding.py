@@ -253,7 +253,8 @@ class TestCalmOutPreferencesAndGrounding(unittest.TestCase):
             image_mime_type="image/jpeg",
         )
         self.assertTrue(len(review["bullet_points"]) >= 1)
-        self.assertIsNotNone(review["photo_summary"])
+        # Without AI the photo isn't analysed, so nothing is claimed about it.
+        self.assertIsNone(review["photo_summary"])
 
         # Upgrades unknown Northpoint item -> reported and scores red for Ethan
         reports = {

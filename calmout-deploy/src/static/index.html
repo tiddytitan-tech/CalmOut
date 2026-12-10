@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CalmOut — Calm Outings, Planned for You</title>
+  <meta name="theme-color" content="#1f3a3d" />
+  <link rel="manifest" href="/static/manifest.webmanifest" />
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/static/icons/icon-180.png" />
+  <meta name="apple-mobile-web-app-title" content="CalmOut" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -24,7 +29,7 @@
     <div class="app-frame">
       <!-- App Top Bar -->
       <header class="app-header">
-        <button id="brandHomeBtn" class="brand-btn" type="button" aria-label="Go to Home">
+        <button id="brandHomeBtn" class="brand-btn" type="button" aria-label="CalmOut, go to Home">
           <svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true">
             <circle cx="17" cy="17" r="16" fill="#f2d9a6" />
             <path d="M9 25c0-9 6-15 16-15 0 10-6 15-16 15z" fill="#1f3a3d" />
@@ -35,7 +40,7 @@
 
         <div class="header-right">
           <button id="displayBtn" class="header-btn" type="button" aria-label="Display settings">Aa</button>
-          <button id="headerProfilePill" class="header-btn hidden" type="button" aria-label="Open profile">
+          <button id="headerProfilePill" class="header-btn hidden" type="button">
             Ethan
           </button>
           <!-- "Too much" is switched off for now (hidden); its code stays for later -->
@@ -56,6 +61,8 @@
             <h1 class="screen-title">Who are we planning for?</h1>
             <p class="screen-sub">Know if a place feels right before you go.</p>
           </div>
+
+          <p id="clearedNote" class="notice hidden" role="status">Data cleared. Ready for the next person.</p>
 
           <p class="card demo-note" id="demoNote">
             <strong>This is a demo.</strong> Place information may be out of date. CalmOut helps you
@@ -99,7 +106,7 @@
             <div class="row-between">
               <div>
                 <span class="kicker" id="homeKicker">Welcome back</span>
-                <h2 class="screen-title-sm" id="homeTitle">Ready for a calm outing?</h2>
+                <h1 class="screen-title-sm" id="homeTitle">Ready for a calm outing?</h1>
               </div>
               <span class="home-avatar" id="homeAvatar" aria-hidden="true">🌿</span>
             </div>
@@ -115,7 +122,7 @@
             <span class="chevron" aria-hidden="true">›</span>
           </button>
 
-          <h3 class="section-label">Quick places</h3>
+          <h2 class="section-label">Quick places</h2>
           <div class="quick-place-grid">
             <button class="quick-place-tile" data-venue="gardens_by_the_bay" type="button">
               <span class="qp-emoji">🌿</span>
@@ -130,7 +137,7 @@
           </div>
 
           <div class="row-between">
-            <h3 class="section-label">Recent outings</h3>
+            <h2 class="section-label">Recent outings</h2>
             <button id="homeSwitchRoleBtn" class="text-btn" type="button">Switch role</button>
           </div>
           <div id="recentTripsList" class="trips-stack"></div>
@@ -143,7 +150,7 @@
           <div class="screen-head">
             <div>
               <span class="kicker" id="prefsKicker">Profile</span>
-              <h2 class="screen-title-sm" id="prefsTitle">Ethan's sensory profile</h2>
+              <h1 class="screen-title-sm" id="prefsTitle">Ethan's sensory profile</h1>
             </div>
             <button id="resetPresetBtn" class="text-btn" type="button">Reset</button>
           </div>
@@ -154,7 +161,7 @@
           </div>
 
           <div class="soft-panel">
-            <span class="field-label">Accounting for <span class="muted" style="font-weight:400">(choose one or more)</span></span>
+            <span class="field-label">Planning for <span class="muted" style="font-weight:400">(choose one or more)</span></span>
             <div id="conditionPills" class="pill-wrap"></div>
             <div id="presetDraftBar" class="draft-bar hidden"></div>
           </div>
@@ -170,7 +177,7 @@
             <button id="dismissScaleNoticeBtn" class="text-btn" type="button">OK</button>
           </div>
 
-          <h3 class="section-label">How much does each one bother <span id="scaleWho">them</span>?</h3>
+          <h2 class="section-label">How much does each one bother <span id="scaleWho">them</span>?</h2>
           <div id="scaleLegend" class="scale-legend"></div>
           <div id="prefsGroupList" class="accordion-stack"></div>
 
@@ -215,6 +222,19 @@
             <span>✓ Saved</span>
             <button id="prefsGoMapBtn" class="text-btn" type="button">Open Map →</button>
           </div>
+
+          <div class="soft-panel clear-data">
+            <span class="field-label">On this phone</span>
+            <p class="muted">Your profile, past visits and notes are kept only on this phone.</p>
+            <button id="clearDataBtn" class="btn-soft-full" type="button">Clear my data</button>
+            <div id="clearDataConfirm" class="clear-data-confirm hidden">
+              <p>This removes the profile, past visits and notes from this phone. It can't be undone.</p>
+              <div class="clear-data-actions">
+                <button id="clearDataYesBtn" class="btn-primary-full" type="button">Yes, clear it</button>
+                <button id="clearDataNoBtn" class="btn-soft-full" type="button">Keep my data</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ========================================================== -->
@@ -224,7 +244,7 @@
           <div class="screen-head">
             <div>
               <span class="kicker">Where to next?</span>
-              <h2 class="screen-title-sm">Singapore Map</h2>
+              <h1 class="screen-title-sm">Singapore Map</h1>
             </div>
 
           </div>
@@ -287,7 +307,7 @@
 
           <div id="venueHeroCard" class="venue-hero">
             <div>
-              <h2 id="venueTitle" class="venue-hero-title">Gardens by the Bay</h2>
+              <h1 id="venueTitle" class="venue-hero-title">Gardens by the Bay</h1>
               <p id="venueArea" class="venue-hero-sub">Marina Bay, Singapore</p>
               <p id="venueLikes" class="venue-likes hidden"></p>
             </div>
@@ -305,7 +325,7 @@
           </div>
 
           <div class="row-between">
-            <h3 class="section-label">What it's like</h3>
+            <h2 class="section-label">What it's like</h2>
             <span class="muted">Tap a group to open</span>
           </div>
           <div id="venueGroupList" class="accordion-stack"></div>
@@ -322,7 +342,7 @@
           <div class="screen-head">
             <div>
               <button id="planBackToCheckBtn" class="text-btn back-link" type="button">← Sensory check</button>
-              <h2 class="screen-title-sm">Visit guide</h2>
+              <h1 class="screen-title-sm">Visit guide</h1>
               <span class="group-sub" id="planKicker">Gardens by the Bay · Morning</span>
             </div>
             <button id="rebuildPlanBtn" class="text-btn" type="button">Refresh</button>
@@ -337,6 +357,7 @@
           </div>
 
           <div id="roadmapContent" class="guide hidden">
+            <p id="savedGuideNote" class="notice hidden" role="status"></p>
             <nav class="jump-nav" aria-label="Jump to a section">
               <a class="jump-link" href="#guideBefore" data-jump="guideBefore">Before you go</a>
               <a class="jump-link" href="#guideMoments" data-jump="guideMoments">Key moments</a>
@@ -345,24 +366,24 @@
             </nav>
 
             <section id="guideBefore" class="guide-section" aria-labelledby="guideBeforeTitle">
-              <h3 id="guideBeforeTitle" class="guide-section-title">Before you go</h3>
+              <h2 id="guideBeforeTitle" class="guide-section-title">Before you go</h2>
               <div id="guideBeforeBody" class="card"></div>
             </section>
 
             <section id="guideMoments" class="guide-section" aria-labelledby="guideMomentsTitle">
-              <h3 id="guideMomentsTitle" class="guide-section-title">Key moments</h3>
+              <h2 id="guideMomentsTitle" class="guide-section-title">Key moments</h2>
               <p class="guide-section-intro">Changes in order, with what to say and have ready.</p>
               <ol id="guideMomentsList" class="moments"></ol>
             </section>
 
             <section id="guidePlaces" class="guide-section" aria-labelledby="guidePlacesTitle">
-              <h3 id="guidePlacesTitle" class="guide-section-title">Places</h3>
+              <h2 id="guidePlacesTitle" class="guide-section-title">Places</h2>
               <p class="guide-section-intro">In visit order. What each place is like.</p>
               <div id="guidePlacesList" class="accordion-stack"></div>
             </section>
 
             <section id="guideBreaks" class="guide-section" aria-labelledby="guideBreaksTitle">
-              <h3 id="guideBreaksTitle" class="guide-section-title">Break spots</h3>
+              <h2 id="guideBreaksTitle" class="guide-section-title">Break spots</h2>
               <p class="guide-section-intro">Quiet places to rest. Go any time.</p>
               <div id="guideBreaksList" class="accordion-stack"></div>
             </section>
@@ -380,7 +401,7 @@
             <div class="screen-head">
               <div>
                 <span class="kicker" id="checkinVenueTag">Gardens by the Bay · Morning</span>
-                <h2 class="screen-title-sm" id="checkinTitle">How did it feel?</h2>
+                <h1 class="screen-title-sm" id="checkinTitle">How did it feel?</h1>
               </div>
             </div>
 
@@ -430,8 +451,18 @@
 
           <div id="checkinDoneWrap" class="done-panel hidden">
             <div class="done-badge">🌱</div>
-            <h2 class="screen-title-sm">Outing saved</h2>
+            <h1 class="screen-title-sm">Outing saved</h1>
             <p id="checkinDoneSummary" class="screen-sub"></p>
+
+            <div class="card would-use" id="wouldUseCard">
+              <p class="field-label" id="wouldUseLabel">Would you use CalmOut before your next outing?</p>
+              <div class="pill-wrap" role="group" aria-labelledby="wouldUseLabel">
+                <button class="choice-chip" type="button" data-would-use="yes" aria-pressed="false">Yes</button>
+                <button class="choice-chip" type="button" data-would-use="maybe" aria-pressed="false">Maybe</button>
+                <button class="choice-chip" type="button" data-would-use="no" aria-pressed="false">No</button>
+              </div>
+              <p id="wouldUseThanks" class="muted hidden" role="status">Thank you. This helps us a lot.</p>
+            </div>
 
             <div class="done-actions">
               <button id="donePlanNextBtn" class="btn-primary-full" type="button">
@@ -466,7 +497,7 @@
     <footer class="stage-footer">
       <span>CalmOut demo · Planning aid, not medical advice · Information may be out of date</span>
       <a class="feedback-link hidden" data-feedback target="_blank" rel="noopener">Give feedback</a>
-      <span id="runtimeStatusText">Local preview</span>
+      <span id="runtimeStatusText" class="hidden"></span>
     </footer>
   </div>
 
@@ -475,7 +506,7 @@
     <div class="bottom-sheet">
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-head">
-        <h3 id="displayModalTitle" class="sheet-title">Display</h3>
+        <h2 id="displayModalTitle" class="sheet-title">Display</h2>
         <button id="closeDisplayModal" class="close-circle" type="button" aria-label="Close">✕</button>
       </div>
       <div class="display-options" role="radiogroup" aria-labelledby="displayModalTitle" data-display-options></div>
@@ -487,7 +518,7 @@
   <div id="accessModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="accessModalTitle">
     <form id="accessForm" class="bottom-sheet">
       <div class="sheet-handle" aria-hidden="true"></div>
-      <h3 id="accessModalTitle" class="sheet-title">Enter your access code</h3>
+      <h2 id="accessModalTitle" class="sheet-title">Enter your access code</h2>
       <p class="muted">CalmOut is in testing. The code is in your invitation.</p>
       <label class="field-label" for="accessCodeInput">Access code</label>
       <input id="accessCodeInput" class="text-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required />
@@ -503,7 +534,7 @@
       <div class="sheet-head">
         <div>
           <span id="sourceModalTier" class="tier-tag"></span>
-          <h3 id="sourceModalTitle" class="sheet-title"></h3>
+          <h2 id="sourceModalTitle" class="sheet-title"></h2>
         </div>
         <button id="closeSourceModal" class="close-circle" type="button" aria-label="Close">✕</button>
       </div>
@@ -518,7 +549,7 @@
       <div class="sheet-head">
         <div>
           <span id="rescueLocationBadge" class="live-loc-pill">📍 Live · Cloud Forest</span>
-          <h3 id="rescueTitle" class="rescue-big-title">Take a quiet pause</h3>
+          <h2 id="rescueTitle" class="rescue-big-title">Take a quiet pause</h2>
         </div>
         <button id="closeRescueModal" class="close-circle" type="button" aria-label="Close">✕</button>
       </div>

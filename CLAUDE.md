@@ -21,7 +21,8 @@ The app lives in `calmout-deploy/`. Run commands from there.
 | `src/gemini_service.py` | All AI calls (Gemini), plus offline fallbacks when no API key is set |
 | `src/app.py` | FastAPI routes; serves the frontend; demo-guard middleware |
 | `src/guards.py` | Access code, per-person AI rate limit, daily AI cap, photo limits |
-| `src/static/` | Frontend: plain `index.html` + `app.js` + `styles.css`, no build step, `localStorage` for profile/memory/display theme |
+| `src/static/` | Frontend: plain `index.html` + `app.js` + `styles.css`, no build step, `localStorage` for profile/memory/display theme/last guide |
+| `src/static/sw.js`, `manifest.webmanifest`, `icons/` | Add to Home Screen and offline start (`/sw.js` is served from the root by `app.py`) |
 | `tests/test_design_tokens.py` | Contrast ≥4.5:1 in every display theme; status colours only on statuses |
 | `tests/test_demo_guards.py` | Access code, rate limit, daily cap, photo limits, events; AI never gets name or diagnosis |
 | `DATA_REVIEW.md` / `DEMAND_TESTING.md` | Human checklist for the data; kit for tester and NGO rounds |
@@ -98,7 +99,14 @@ Hard rules, enforced in code. Keep them that way:
   the name goes as `[NAME]` and `_restore_name` puts it back; the code adds conditions itself.
 - **Demo guards** (`src/guards.py`, all env vars, all optional): `CALMOUT_ACCESS_CODE`,
   `CALMOUT_FEEDBACK_URL`, `CALMOUT_AI_PER_MINUTE` (6), `CALMOUT_DAILY_AI_LIMIT` (300, then offline
-  preview). Usage events are a fixed list of names with no identifiers (`EVENT_NAMES` in `app.py`).
+  preview). Usage events are a fixed list of names with no identifiers (`EVENT_NAMES` in `app.py`);
+  extra fields only from fixed lists (venue ID, time of day, yes/maybe/no). Never free text.
+- **This test round runs with no AI key.** Don't show AI-only features (e.g. photo upload) or
+  say AI is doing something when `gemini_configured` is false (the "AI estimate" data tier is fine).
+- **Clear my data** (Profile) removes profile, trips, reports and the saved guide. Any new
+  personal `localStorage` key must be added to `clearPersonalData()` in `app.js`.
+- **Navigation:** `setView` adds a history step so the phone's Back button works; one `h1` per
+  screen, focus moves to it on screen change. Keep heading levels in order (axe checks this).
 
 ## Design rules (src/static/styles.css)
 
