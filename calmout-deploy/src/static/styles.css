@@ -736,6 +736,37 @@ button:disabled {
 }
 
 /* ============================= WELCOME ================================== */
+.demo-note {
+  color: var(--c-text-soft);
+}
+
+.demo-note strong {
+  color: var(--c-text);
+}
+
+a.btn-soft-full {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.stage-footer .feedback-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.stage-footer .feedback-link.hidden {
+  display: none;
+}
+
+#accessForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .welcome-hero {
   display: flex;
   flex-direction: column;

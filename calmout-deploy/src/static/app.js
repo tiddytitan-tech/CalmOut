@@ -8,6 +8,98 @@
 const PROFILE_STORAGE_KEY = "calmout_profile_v2";
 const TRIPS_STORAGE_KEY = "calmout_trips_v1";
 const REPORTS_STORAGE_KEY = "calmout_community_reports_v1";
+const ACCESS_STORAGE_KEY = "calmout_access_code_v1";
+
+/* Access code for test rounds. Only used when the server sets CALMOUT_ACCESS_CODE:
+   every /api/ call carries the saved code; if the server says it is missing or
+   wrong, a sheet asks for it once and the call is retried. */
+const nativeFetch = window.fetch.bind(window);
+let accessPrompt = null;
+
+function askAccessCode(wasWrong) {
+  if (accessPrompt) return accessPrompt;
+  accessPrompt = new Promise((resolve) => {
+    const modal = document.getElementById("accessModal");
+    const input = document.getElementById("accessCodeInput");
+    const msg = document.getElementById("accessCodeMsg");
+    msg.textContent = wasWrong ? "That code did not work. Please check it and try again." : "";
+    modal.classList.remove("hidden");
+    input.value = "";
+    input.focus();
+    document.getElementById("accessForm").onsubmit = (e) => {
+      e.preventDefault();
+      const code = input.value.trim();
+      if (!code) return;
+      localStorage.setItem(ACCESS_STORAGE_KEY, code);
+      modal.classList.add("hidden");
+      accessPrompt = null;
+      resolve(true);
+    };
+  });
+  return accessPrompt;
+}
+
+window.fetch = async (input, init = {}) => {
+  const url = typeof input === "string" ? input : input.url;
+  if (!url.startsWith("/api/")) return nativeFetch(input, init);
+  const send = () => {
+    const headers = new Headers(init.headers || {});
+    const code = localStorage.getItem(ACCESS_STORAGE_KEY);
+    if (code) headers.set("X-Access-Code", code);
+    return nativeFetch(input, { ...init, headers });
+  };
+  let res = await send();
+  for (let tries = 0; res.status === 401 && tries < 5; tries += 1) {
+    const body = await res.clone().json().catch(() => ({}));
+    if (body.code !== "access_code") break;
+    await askAccessCode(Boolean(localStorage.getItem(ACCESS_STORAGE_KEY)));
+    res = await send();
+  }
+  return res;
+};
+
+/* A calm, readable error from a failed API call (uses the server's own message). */
+async function apiError(res) {
+  const body = await res.json().catch(() => ({}));
+  const detail = typeof body.detail === "string" ? body.detail : "";
+  return new Error(detail || "Something went wrong. Please try again.");
+}
+
+/* Anonymous usage counts for testing (event name only, nothing about the person). */
+function track(name) {
+  nativeFetch("/api/event", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(localStorage.getItem(ACCESS_STORAGE_KEY) ? { "X-Access-Code": localStorage.getItem(ACCESS_STORAGE_KEY) } : {}),
+    },
+    body: JSON.stringify({ name }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
+/* Shrink a photo before it leaves the phone: at most 1280px, re-saved as JPEG.
+   Re-drawing also drops hidden details such as the GPS location in the file. */
+function shrinkPhoto(file, maxSide = 1280, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read that photo"));
+    };
+    img.src = url;
+  });
+}
 
 const SENSORY_GROUPS = [
   { id: "sound", emoji: "🔊", title: "Sound", senses: ["sudden_noise", "background_noise", "loud_music"] },
@@ -279,6 +371,13 @@ function syncDefaultLiveZone(venueId) {
 async function init() {
   const res = await fetch("/api/bootstrap");
   const data = await res.json();
+  state.feedbackUrl = data.feedback_url || "";
+  document.querySelectorAll("[data-feedback]").forEach((a) => {
+    if (!state.feedbackUrl) return;
+    a.href = state.feedbackUrl;
+    a.classList.remove("hidden");
+    a.addEventListener("click", () => track("feedback_opened"));
+  });
 
   state.supportedConditions = data.supported_conditions || [];
   state.supportLevels = data.support_levels || [];
@@ -287,7 +386,7 @@ async function init() {
   state.demoProfiles = data.demo_profiles || {};
   state.venues = data.venues || [];
   state.geminiConfigured = Boolean(data.gemini_configured);
-  state.configuredModel = data.configured_model || "gemini-4-neon";
+  state.configuredModel = data.configured_model || "";
   state.trips = loadTrips();
   state.communityReports = loadReports();
 
@@ -301,8 +400,8 @@ async function init() {
   syncDefaultLiveZone(state.selectedVenueId);
 
   el("runtimeStatusText").textContent = state.geminiConfigured
-    ? `Live ${state.configuredModel} connected`
-    : `Preview mode (add GEMINI_API_KEY in .env)`;
+    ? "AI wording on"
+    : "Offline preview";
 
   bindEvents();
   renderDisplayOptions();
@@ -337,6 +436,7 @@ function setView(viewName) {
   else if (viewName === "check") {
     renderMiniVenueSwitch();
     refreshScore();
+    track("venue_checked");
   } else if (viewName === "plan") {
     renderPlanHeader();
   } else if (viewName === "checkin") {
@@ -484,6 +584,7 @@ function bindEvents() {
     updateHeaderPill();
     clearRoadmap();
     el("prefsSavedBar").classList.remove("hidden");
+    track("profile_saved");
   });
 
   el("prefsGoMapBtn").addEventListener("click", () => setView("map"));
@@ -905,7 +1006,7 @@ async function toggleCondition(condId) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ conditions: next, user_overrides: state.profile.user_overrides || {} }),
     });
-    if (!res.ok) throw new Error(`Server returned ${res.status}`);
+    if (!res.ok) throw await apiError(res);
     state.presetDraft = await res.json();
     el("prefsSavedBar").classList.add("hidden");
     // Open every group so the draft can be checked before confirming
@@ -1166,7 +1267,7 @@ function openSourceModal(item) {
       <div class="proof-box">
         <div><strong>Official source:</strong> ${escapeHtml(item.source_title || "Official page")}</div>
         ${item.where_to_look ? `<div class="muted">${escapeHtml(item.where_to_look)}</div>` : ""}
-        <div class="muted">Checked ${escapeHtml(item.verified_date || "2026-12-05")}</div>
+        ${item.verified_date ? `<div class="muted">Checked ${escapeHtml(item.verified_date)}</div>` : ""}
         ${
           item.source_url
             ? `<a class="cited-link" href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`
@@ -1187,7 +1288,7 @@ function openSourceModal(item) {
         <div>${escapeHtml(item.reported_summary || "Shared by families who visited.")}</div>
         ${bulletsHtml}
         ${photoHtml}
-        <div class="muted">Logged ${escapeHtml(item.verified_date || "2026-12-05")}</div>
+        ${item.verified_date ? `<div class="muted">Logged ${escapeHtml(item.verified_date)}</div>` : ""}
       </div>
     `;
   } else if (tier === "ai_estimate") {
@@ -1294,15 +1395,18 @@ function bindReviewFormEvents(item) {
   el("reviewPhotoInput")?.addEventListener("change", (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      state.pendingPhotoBase64 = String(reader.result || "");
-      state.pendingPhotoMime = file.type || "image/jpeg";
-      const thumb = el("reviewPhotoPreview");
-      thumb.src = state.pendingPhotoBase64;
-      thumb.classList.remove("hidden");
-    };
-    reader.readAsDataURL(file);
+    shrinkPhoto(file)
+      .then((dataUrl) => {
+        state.pendingPhotoBase64 = dataUrl;
+        state.pendingPhotoMime = "image/jpeg";
+        const thumb = el("reviewPhotoPreview");
+        thumb.src = dataUrl;
+        thumb.classList.remove("hidden");
+      })
+      .catch(() => {
+        state.pendingPhotoBase64 = null;
+        el("reviewStatusMsg").textContent = "That photo could not be read. You can still send your note.";
+      });
   });
 
   el("submitReviewBtn")?.addEventListener("click", async () => {
@@ -1326,7 +1430,7 @@ function bindReviewFormEvents(item) {
           image_mime_type: state.pendingPhotoMime,
         }),
       });
-      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      if (!res.ok) throw await apiError(res);
       const data = await res.json();
 
       state.communityReports[item.fact_id] = {
@@ -1335,9 +1439,10 @@ function bindReviewFormEvents(item) {
         short_summary: data.short_summary,
         bullet_points: data.bullet_points || [],
         photo_summary: data.photo_summary || null,
-        date: "2026-12-05",
+        date: new Date().toISOString().slice(0, 10),
       };
       saveReports();
+      track("report_added");
       clearRoadmap();
       await refreshScore();
 
@@ -1475,9 +1580,10 @@ async function handleBuildRoadmap() {
         community_reports: state.communityReports,
       }),
     });
-    if (!res.ok) throw new Error(`Server returned ${res.status}`);
+    if (!res.ok) throw await apiError(res);
     state.roadmapResult = await res.json();
     renderRoadmap();
+    track("guide_opened");
   } catch (err) {
     alert(`Could not build plan: ${err.message}`);
   } finally {
@@ -1755,6 +1861,7 @@ function handleSaveCheckin() {
   el("checkinDoneSummary").textContent = `${venue?.name} (${state.timeWindow}) is saved. CalmOut will remember "${updateNote}" next time.`;
   el("checkinFormWrap").classList.add("hidden");
   el("checkinDoneWrap").classList.remove("hidden");
+  track("checkin_done");
 }
 
 /* ==================== ZERO-QUESTION LIVE "TOO MUCH" EMERGENCY STOP ==================== */
@@ -1813,6 +1920,7 @@ function openTooMuchModal(zoneId) {
   }
 
   el("tooMuchModal").classList.remove("hidden");
+  track("too_much_pressed");
 }
 
 async function handleOnboardingDraft() {

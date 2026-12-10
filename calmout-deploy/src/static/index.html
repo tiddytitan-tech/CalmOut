@@ -57,6 +57,11 @@
             <p class="screen-sub">Know if a place feels right before you go.</p>
           </div>
 
+          <p class="card demo-note" id="demoNote">
+            <strong>This is a demo.</strong> Place information may be out of date. CalmOut helps you
+            plan; it is not medical advice.
+          </p>
+
           <div class="role-stack">
             <button id="pickCaregiverBtn" class="role-tile" type="button">
               <div class="role-icon-wrap role-warm">👨‍👩‍👦</div>
@@ -363,6 +368,7 @@
             </section>
 
             <button id="finishVisitBtn" class="btn-primary-full" type="button">Finish visit → check-in</button>
+            <a class="btn-soft-full feedback-link hidden" data-feedback target="_blank" rel="noopener">Tell us what you think</a>
           </div>
         </section>
 
@@ -434,6 +440,7 @@
               <button id="doneGoHomeBtn" class="btn-soft-full" type="button">
                 Back to home
               </button>
+              <a class="btn-soft-full feedback-link hidden" data-feedback target="_blank" rel="noopener">Tell us what you think</a>
             </div>
           </div>
         </section>
@@ -457,8 +464,9 @@
     </div>
 
     <footer class="stage-footer">
-      <span>CalmOut · Planning aid, not medical advice</span>
-      <span id="runtimeStatusText">Deterministic code + Gemini 4 Neon</span>
+      <span>CalmOut demo · Planning aid, not medical advice · Information may be out of date</span>
+      <a class="feedback-link hidden" data-feedback target="_blank" rel="noopener">Give feedback</a>
+      <span id="runtimeStatusText">Local preview</span>
     </footer>
   </div>
 
@@ -473,6 +481,19 @@
       <div class="display-options" role="radiogroup" aria-labelledby="displayModalTitle" data-display-options></div>
       <p class="muted">Text also follows your phone's text-size setting.</p>
     </div>
+  </div>
+
+  <!-- Bottom Sheet: Access code (only when the server sets CALMOUT_ACCESS_CODE) -->
+  <div id="accessModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="accessModalTitle">
+    <form id="accessForm" class="bottom-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <h3 id="accessModalTitle" class="sheet-title">Enter your access code</h3>
+      <p class="muted">CalmOut is in testing. The code is in your invitation.</p>
+      <label class="field-label" for="accessCodeInput">Access code</label>
+      <input id="accessCodeInput" class="text-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required />
+      <p id="accessCodeMsg" class="muted" role="status" aria-live="polite"></p>
+      <button class="btn-primary-full" type="submit">Continue</button>
+    </form>
   </div>
 
   <!-- Bottom Sheet: Source & Comparison Proof -->

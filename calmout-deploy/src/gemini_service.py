@@ -1,4 +1,4 @@
-"""Gemini 4 Neon integration for CalmOut.
+"""Gemini integration for CalmOut.
 
 Implements two strictly separated Gemini roles:
   1. Closed-World Free & Easy Planner (Google Search OFF): fed ONLY
@@ -27,11 +27,18 @@ from src.scoring import (
     validate_preferences,
 )
 from src.planning import SUPPORT_PLAN_RULES, apply_support_plan, zone_colours
+from src.guards import DAILY_AI_BUDGET
 from src.verification import verify_roadmap, verify_scout_result
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
-DEFAULT_MODEL = "gemini-4-neon"
-FALLBACK_MODELS = ("gemini-4-hydrogen", "gemini-2.5-flash")
+# Hydrogen is the general-purpose model: cheaper and fast enough for wording.
+# Neon (the reasoning flagship) and Flash-Lite are fallbacks. Set GEMINI_MODEL to change.
+DEFAULT_MODEL = "gemini-4-hydrogen"
+FALLBACK_MODELS = ("gemini-4-neon", "gemini-3.5-flash-lite")
+
+# The person's name never leaves the server: Gemini sees this placeholder and the
+# real name is put back into the finished plan here (see _restore_name).
+NAME_PLACEHOLDER = "[NAME]"
 
 
 def load_prompt(filename: str) -> str:
@@ -45,6 +52,22 @@ def get_configured_model() -> str:
 def is_gemini_configured() -> bool:
     key = os.getenv("GEMINI_API_KEY", "").strip()
     return bool(key and key != "your_key_here")
+
+
+def _use_live_ai() -> bool:
+    """True when a key is set and today's AI cap is not used up (counts one call)."""
+    return is_gemini_configured() and DAILY_AI_BUDGET.try_spend()
+
+
+def _restore_name(value: Any, name: str) -> Any:
+    """Put the real name back wherever the AI wrote the placeholder."""
+    if isinstance(value, str):
+        return value.replace(NAME_PLACEHOLDER, name)
+    if isinstance(value, list):
+        return [_restore_name(v, name) for v in value]
+    if isinstance(value, dict):
+        return {k: _restore_name(v, name) for k, v in value.items()}
+    return value
 
 
 def _extract_json(text: str) -> dict[str, Any]:
@@ -279,8 +302,9 @@ def generate_route_guide(
         {
             "profile": {
                 "mode": prefs["mode"],
-                "name": prefs["name"],
-                "conditions": prefs["conditions_label"],
+                # Privacy: no real name and no diagnosis go to the AI. The plan only
+                # needs the 1-5 sensitivities below.
+                "name": NAME_PLACEHOLDER,
                 "support_level": prefs["support_level"],
                 "support_label": prefs["support_label"],
                 "support_plan_rule": SUPPORT_PLAN_RULES.get(prefs["support_level"], ""),
@@ -294,12 +318,13 @@ def generate_route_guide(
         indent=2,
     )
 
-    if is_gemini_configured():
+    if _use_live_ai():
         raw_roadmap, model_used, _ = _call_gemini_json(
             system_instruction=system_prompt,
             user_payload=user_payload,
             use_google_search=False,
         )
+        raw_roadmap = _restore_name(raw_roadmap, prefs["name"])
         engine_mode = "live_gemini_closed_world"
     else:
         raw_roadmap = _build_offline_grounded_roadmap(
@@ -314,7 +339,7 @@ def generate_route_guide(
             raw_roadmap["steps"][0]["prep_action"] = (
                 f"{raw_roadmap['steps'][0].get('prep_action', '')} ({top_mem})."
             ).strip()
-        model_used = "local-grounded-preview (set GEMINI_API_KEY for live Gemini 4 Neon)"
+        model_used = "local-grounded-preview (live AI off or daily limit reached)"
         engine_mode = "local_preview"
 
     verified = verify_roadmap(raw_roadmap, venue)
@@ -340,14 +365,14 @@ def summarize_community_review(
     image_base64: str | None = None,
     image_mime_type: str | None = None,
 ) -> dict[str, Any]:
-    """Use Gemini 4 Neon (multimodal text + optional image) to condense a user review.
+    """Use Gemini (multimodal text + optional image) to condense a user review.
 
     Never persists raw photos; returns only concise sensory takeaways + a 1-line
     environment-only photo summary for short attention spans.
     """
     has_photo = bool(image_base64)
 
-    if is_gemini_configured():
+    if _use_live_ai():
         import base64
         from google import genai
         from google.genai import types
@@ -451,6 +476,14 @@ def scout_new_venue(venue_name: str, time_window: str = "morning") -> dict[str, 
             ),
         }
 
+    if not DAILY_AI_BUDGET.try_spend():
+        return {
+            "engine_mode": "daily_limit_reached",
+            "model_used": get_configured_model(),
+            "search_grounding": True,
+            "error": "The research helper has reached today's limit. Please try again tomorrow.",
+        }
+
     system_prompt = load_prompt("scout.md")
     user_payload = (
         f"Research sensory accessibility conditions for '{venue_name}' in Singapore "
@@ -478,13 +511,13 @@ def draft_profile_from_text(
 ) -> dict[str, Any]:
     """Draft a profile from plain English. Values are capped at 4: only the user sets 5."""
     conds = normalize_conditions({"conditions": conditions or ["autism"]})
-    if is_gemini_configured():
+    if _use_live_ai():
         system_prompt = load_prompt("onboarding.md")
         raw, model_used, _ = _call_gemini_json(
             system_instruction=system_prompt,
             user_payload=(
-                f"Mode: {mode}\nConditions: {conditions_label(conds)}\n"
-                f"User description: {description}"
+                # Privacy: the diagnosis stays on the server; code adds it below.
+                f"Mode: {mode}\nUser description: {description}"
             ),
             use_google_search=False,
         )

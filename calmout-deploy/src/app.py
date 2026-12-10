@@ -5,21 +5,23 @@ Serves:
   - Preferences personalisation validation (Autism and/or ADHD, mild/moderate/high support, 1-5 scale)
   - Condition preset drafts (2-4, highest per sense, user choices always win)
   - Deterministic comparison engine & 0ms 'Too much' quiet-spot endpoints
-  - Closed-World Gemini 4 Neon Route Guide + Verification Gate
-  - Open-World Gemini 4 Neon Venue Scout (Google Search Grounding)
+  - Closed-World Gemini Visit guide + Verification Gate
+  - Open-World Gemini Venue Scout (Google Search Grounding)
   - Plain-English Profile Onboarding helper
+  - Demo-testing guards: optional access code, AI rate limit and daily cap (src/guards.py)
 """
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from src.gemini_service import (
     draft_profile_from_text,
@@ -28,6 +30,16 @@ from src.gemini_service import (
     is_gemini_configured,
     scout_new_venue,
     summarize_community_review,
+)
+from src.guards import (
+    AI_PATHS,
+    AI_RATE_LIMITER,
+    ALLOWED_IMAGE_MIME_TYPES,
+    MAX_IMAGE_BASE64_CHARS,
+    OPEN_API_PATHS,
+    access_code_ok,
+    access_code_required,
+    client_ip,
 )
 from src.scoring import (
     get_nearest_quiet_spot,
@@ -50,9 +62,32 @@ DATASET = load_dataset()
 
 app = FastAPI(
     title="CalmOut API",
-    description="Personalized autism sensory readiness & closed-world Gemini 4 Neon visit planning.",
+    description="Personalised sensory readiness and closed-world Gemini visit planning.",
     version="2.0.0",
 )
+
+@app.middleware("http")
+async def demo_guards(request: Request, call_next):
+    """Access code (if set) on /api/*, and a per-person limit on the AI endpoints."""
+    path = request.url.path
+    if path.startswith("/api/") and path not in OPEN_API_PATHS:
+        if not access_code_ok(request.headers.get("x-access-code")):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Please enter the access code.", "code": "access_code"},
+            )
+        if path in AI_PATHS and request.method == "POST":
+            ip = client_ip(request.headers, request.client.host if request.client else None)
+            if not AI_RATE_LIMITER.allow(ip):
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": "Lots of requests just now. Please wait a minute and try again.",
+                        "code": "rate_limited",
+                    },
+                )
+    return await call_next(request)
+
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -103,8 +138,15 @@ class ReviewSummarizeRequest(BaseModel):
     user_note: str = Field(default="", max_length=800)
     present: Literal["yes", "no"] = "yes"
     location_intensity: int = Field(default=2, ge=0, le=3)
-    image_base64: str | None = None
+    image_base64: str | None = Field(default=None, max_length=MAX_IMAGE_BASE64_CHARS)
     image_mime_type: str | None = None
+
+    @field_validator("image_mime_type")
+    @classmethod
+    def _allowed_image_type(cls, value: str | None) -> str | None:
+        if value is not None and value.lower() not in ALLOWED_IMAGE_MIME_TYPES:
+            raise ValueError("Photos must be JPEG, PNG or WebP")
+        return value.lower() if value else value
 
 
 class ScoutRequest(BaseModel):
@@ -116,6 +158,17 @@ class OnboardingRequest(BaseModel):
     description: str = Field(min_length=5, max_length=600)
     mode: Literal["self", "caregiver"] = "caregiver"
     conditions: list[Literal["autism", "adhd"]] = Field(default_factory=lambda: ["autism"])
+
+
+# Anonymous usage counts for demo testing: only these names, no identifiers.
+EVENT_NAMES = frozenset({
+    "profile_saved", "venue_checked", "guide_opened", "too_much_pressed",
+    "report_added", "checkin_done", "feedback_opened",
+})
+
+
+class EventRequest(BaseModel):
+    name: str = Field(max_length=40)
 
 
 class PresetDraftRequest(BaseModel):
@@ -136,6 +189,7 @@ def health_check() -> dict[str, Any]:
         "gemini_configured": is_gemini_configured(),
         "configured_model": get_configured_model(),
         "venue_count": len(DATASET.get("venues", [])),
+        "access_code_required": access_code_required(),
     }
 
 
@@ -151,7 +205,23 @@ def bootstrap_data() -> dict[str, Any]:
         "venues": DATASET.get("venues", []),
         "gemini_configured": is_gemini_configured(),
         "configured_model": get_configured_model(),
+        "access_code_required": access_code_required(),
+        "feedback_url": get_feedback_url(),
     }
+
+
+def get_feedback_url() -> str:
+    """Link to the tester feedback form (CALMOUT_FEEDBACK_URL). Only https links are used."""
+    url = os.getenv("CALMOUT_FEEDBACK_URL", "").strip()
+    return url if re.match(r"^https://[^\s\"'<>]+$", url) else ""
+
+
+@app.post("/api/event", status_code=204)
+def event_endpoint(req: EventRequest) -> None:
+    """Count one anonymous event. Logged as a single line; nothing about the person is kept."""
+    if req.name not in EVENT_NAMES:
+        raise HTTPException(status_code=400, detail="Unknown event")
+    print(f"calmout_event name={req.name}", flush=True)
 
 
 @app.post("/api/preferences/validate")
