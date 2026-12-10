@@ -19,9 +19,12 @@ The app lives in `calmout-deploy/`. Run commands from there.
 | `src/planning.py` | Support level shapes the Visit guide (runs after the Verification Gate) |
 | `src/verification.py` | Verification Gate: strips invented IDs/quiet rooms from AI output; scout tier classifier |
 | `src/gemini_service.py` | All AI calls (Gemini), plus offline fallbacks when no API key is set |
-| `src/app.py` | FastAPI routes; serves the frontend |
+| `src/app.py` | FastAPI routes; serves the frontend; demo-guard middleware |
+| `src/guards.py` | Access code, per-person AI rate limit, daily AI cap, photo limits |
 | `src/static/` | Frontend: plain `index.html` + `app.js` + `styles.css`, no build step, `localStorage` for profile/memory/display theme |
 | `tests/test_design_tokens.py` | Contrast ≥4.5:1 in every display theme; status colours only on statuses |
+| `tests/test_demo_guards.py` | Access code, rate limit, daily cap, photo limits, events; AI never gets name or diagnosis |
+| `DATA_REVIEW.md` / `DEMAND_TESTING.md` | Human checklist for the data; kit for tester and NGO rounds |
 | `prompts/*.md` | System prompts for the 4 AI jobs (route plan, review summary, onboarding, scout) |
 | `tests/test_grounding.py` | 12 unittest tests for determinism and anti-hallucination |
 
@@ -90,7 +93,12 @@ Hard rules, enforced in code. Keep them that way:
 - **"Too much" button:** zero questions, instant, pure code. It shows the nearest recorded quiet
   spot. If none exists, it says so honestly.
 - **Privacy:** never store raw photos. Photo summaries describe only the sensory environment, never
-  people or faces. Profile data stays in the browser (`localStorage`).
+  people or faces. Profile data stays in the browser (`localStorage`). Photos are shrunk and
+  re-saved on the phone (drops GPS data). **Never send the person's name or diagnosis to the AI:**
+  the name goes as `[NAME]` and `_restore_name` puts it back; the code adds conditions itself.
+- **Demo guards** (`src/guards.py`, all env vars, all optional): `CALMOUT_ACCESS_CODE`,
+  `CALMOUT_FEEDBACK_URL`, `CALMOUT_AI_PER_MINUTE` (6), `CALMOUT_DAILY_AI_LIMIT` (300, then offline
+  preview). Usage events are a fixed list of names with no identifiers (`EVENT_NAMES` in `app.py`).
 
 ## Design rules (src/static/styles.css)
 
@@ -124,11 +132,11 @@ spelling (personalisation, colour). See the `write-calm-copy` skill.
 
 ## Known gaps (from the competition build)
 
-- The model names in code (`gemini-4-neon`, `gemini-4-hydrogen`) may have been
-  competition-specific. Check they still work, or set `GEMINI_MODEL`.
+- Default model `gemini-4-hydrogen`, fallbacks `gemini-4-neon`, `gemini-3.5-flash-lite`. Check
+  they still work, or set `GEMINI_MODEL`.
 - Every `verified_date` is `2026-12-05` and the `reported` items cite counts like "Reported by 6
-  parent visits". Confirm these are real before any public launch. If not, downgrade them to
-  `ai_estimate`/`unknown` or re-verify.
+  parent visits". Confirm these are real before any public launch (`DATA_REVIEW.md`). If not,
+  downgrade them to `ai_estimate`/`unknown` or re-verify. Don't change them without the owner's OK.
 - Community reports and trip memory live only in the browser. There is no backend storage or real
   login yet.
 - The open-world scout (`/api/scout`) depends on Gemini's Google Search grounding format.
